@@ -1,0 +1,68 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: camello-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-camello}
+      POSTGRES_USER: ${POSTGRES_USER:-camello}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-camello}
+      TZ: ${TZ:-America/Guayaquil}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - camello_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-camello} -d ${POSTGRES_DB:-camello}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: camello-mailpit
+    restart: unless-stopped
+    ports:
+      - "${MAILPIT_SMTP_PORT:-1025}:1025"
+      - "${MAILPIT_UI_PORT:-8025}:8025"
+
+  backend:
+    profiles: ["app"]
+    build:
+      context: ./arquitecturas/01-monolitica
+      dockerfile: Dockerfile
+    container_name: camello-backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    environment:
+      TZ: ${TZ:-America/Guayaquil}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-camello}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-camello}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-camello}
+      SPRING_MAIL_HOST: mailpit
+      SPRING_MAIL_PORT: 1025
+      CAMELLO_FOTOS_DIR: /data/fotos
+    ports:
+      - "${BACKEND_PORT:-8081}:8081"
+    volumes:
+      - camello_fotos:/data/fotos
+
+  web:
+    profiles: ["app"]
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+    container_name: camello-web
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "${WEB_PORT:-3000}:80"
+
+volumes:
+  camello_pgdata:
+  camello_fotos:
