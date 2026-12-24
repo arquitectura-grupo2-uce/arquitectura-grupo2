@@ -1,19 +1,19 @@
 services:
   db:
-    image: postgres:16-alpine
+    image: postgres:17-alpine
     container_name: camello-db
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-camello}
-      POSTGRES_USER: ${POSTGRES_USER:-camello}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-camello}
+      POSTGRES_DB: ${BD_NOMBRE:-camello}
+      POSTGRES_USER: ${BD_USUARIO:-camello}
+      POSTGRES_PASSWORD: ${BD_CLAVE:-camello}
       TZ: ${TZ:-America/Guayaquil}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "${BD_PUERTO:-5432}:5432"
     volumes:
       - camello_pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-camello} -d ${POSTGRES_DB:-camello}"]
+      test: ["CMD-SHELL", "pg_isready -U ${BD_USUARIO:-camello} -d ${BD_NOMBRE:-camello}"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -40,9 +40,13 @@ services:
         condition: service_started
     environment:
       TZ: ${TZ:-America/Guayaquil}
-      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-camello}
-      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-camello}
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-camello}
+      BD_NOMBRE: ${BD_NOMBRE:-camello}
+      BD_USUARIO: ${BD_USUARIO:-camello}
+      BD_CLAVE: ${BD_CLAVE:-camello}
+      BD_PUERTO: 5432
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${BD_NOMBRE:-camello}
+      SPRING_DATASOURCE_USERNAME: ${BD_USUARIO:-camello}
+      SPRING_DATASOURCE_PASSWORD: ${BD_CLAVE:-camello}
       SPRING_MAIL_HOST: mailpit
       SPRING_MAIL_PORT: 1025
       CAMELLO_FOTOS_DIR: /data/fotos
