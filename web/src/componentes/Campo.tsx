@@ -17,7 +17,7 @@ export function Campo({ etiqueta, error, ...resto }: Props) {
         {...resto}
       />
       {error && (
-        <p id={`${id}-error`} className="campo-error">
+        <p id={`${id}-error`} className="campo-error" role="alert">
           {error}
         </p>
       )}
