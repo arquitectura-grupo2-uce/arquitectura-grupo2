@@ -81,4 +81,4 @@ Con los datos de ejemplo, el código de ingreso `0000` muestra el error y cualqu
 
 ## Estado
 
-Lista la base: menús, componentes comunes y cliente de la API. Cada pantalla dice qué tarjeta la construye.
+Listas la base (menús, componentes comunes y cliente de la API) y las pantallas de trabajos, propuesta en detalle y perfil del empleador (CAM-21). El resto de pantallas muestra qué tarjeta la construye.
