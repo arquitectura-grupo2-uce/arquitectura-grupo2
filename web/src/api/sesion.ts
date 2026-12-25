@@ -21,6 +21,12 @@ export function guardarSesion(sesion: Sesion | null) {
   oyentes.forEach((avisar) => avisar())
 }
 
+/** Parte de la sesión guardada: `pedir` pudo renovar el token, y el anterior ya no sirve. */
+export function marcarPerfilCompleto() {
+  const sesion = leerSesion()
+  if (sesion) guardarSesion({ ...sesion, perfilCompleto: true })
+}
+
 /** Avisa los cambios de esta pestaña y también los de otras. */
 export function suscribirSesion(avisar: () => void) {
   oyentes.add(avisar)
