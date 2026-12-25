@@ -39,6 +39,8 @@ Para comprobar que responde, abre <http://localhost:8081/v1/salud>.
 
 Las pruebas se ejecutan con `.\mvnw.cmd test` y necesitan la base encendida.
 
+Al arrancar, Flyway aplica las migraciones de `src/main/resources/db/migration/` y deja la base lista desde cero. Para revisar los catálogos cargados, abre <http://localhost:8081/v1/catalogos>.
+
 ## Diagrama de bajo nivel
 
 Está en [diagrama-bajo-nivel.md](diagrama-bajo-nivel.md).
