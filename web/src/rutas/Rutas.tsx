@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router'
 import { useSesion } from '../hooks/useSesion'
-import { EntradaProvisional } from '../paginas/cuentas/EntradaProvisional'
+import { CrearPerfil } from '../paginas/cuentas/CrearPerfil'
+import { Cuentas } from '../paginas/cuentas/Cuentas'
 import { EnConstruccion } from '../paginas/EnConstruccion'
 import { PlantillaConMenu } from '../plantillas/PlantillaConMenu'
 
@@ -25,7 +26,10 @@ const rutasDeEmpleador = (
 
 export function Rutas() {
   const sesion = useSesion()
-  if (!sesion) return <EntradaProvisional />
+  if (!sesion) return <Cuentas />
+  if (sesion.cuenta.rol === 'ESTUDIANTE' && !sesion.perfilCompleto) {
+    return <CrearPerfil sesion={sesion} />
+  }
   return (
     <Routes>
       <Route element={<PlantillaConMenu sesion={sesion} />}>
