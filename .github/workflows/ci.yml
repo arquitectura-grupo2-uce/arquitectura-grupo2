@@ -61,33 +61,47 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Compilar y probar (Maven o Gradle)
+      - name: Compilar y probar todos los proyectos (Maven o Gradle)
         run: |
-          POM=$(find arquitecturas . -maxdepth 4 -name "pom.xml" | head -n 1)
-          GRADLE=$(find arquitecturas . -maxdepth 4 \( -name "build.gradle" -o -name "build.gradle.kts" \) | head -n 1)
+          set -euo pipefail
+          ENCONTRADOS=0
 
-          if [ -n "$POM" ]; then
+          while IFS= read -r POM; do
+            [ -z "$POM" ] && continue
+            ENCONTRADOS=$((ENCONTRADOS + 1))
             DIR=$(dirname "$POM")
-            echo "Proyecto Maven encontrado en: $DIR"
-            cd "$DIR"
-            if [ -f "./mvnw" ]; then
-              chmod +x mvnw
-              ./mvnw -B test
-            else
-              mvn -B test
-            fi
-          elif [ -n "$GRADLE" ]; then
+            echo "=== [Maven] Probando: $DIR ==="
+            (
+              cd "$DIR"
+              if [ -f "./mvnw" ]; then
+                chmod +x mvnw
+                ./mvnw -B test
+              else
+                mvn -B test
+              fi
+            )
+          done < <(find arquitecturas -maxdepth 4 -name "pom.xml" | sort)
+
+          while IFS= read -r GRADLE; do
+            [ -z "$GRADLE" ] && continue
+            ENCONTRADOS=$((ENCONTRADOS + 1))
             DIR=$(dirname "$GRADLE")
-            echo "Proyecto Gradle encontrado en: $DIR"
-            cd "$DIR"
-            if [ -f "./gradlew" ]; then
-              chmod +x gradlew
-              ./gradlew test --no-daemon
-            else
-              gradle test --no-daemon
-            fi
+            echo "=== [Gradle] Probando: $DIR ==="
+            (
+              cd "$DIR"
+              if [ -f "./gradlew" ]; then
+                chmod +x gradlew
+                ./gradlew test --no-daemon
+              else
+                gradle test --no-daemon
+              fi
+            )
+          done < <(find arquitecturas -maxdepth 4 \( -name "build.gradle" -o -name "build.gradle.kts" \) | sort)
+
+          if [ "$ENCONTRADOS" -eq 0 ]; then
+            echo "Todavia no hay proyectos backend en arquitecturas/. Se omite compilacion."
           else
-            echo "Todavia no hay proyecto backend (CAM-11). Se omite compilacion hasta que se integre."
+            echo "Total de proyectos backend probados: $ENCONTRADOS"
           fi
 
   frontend:
