@@ -2,12 +2,18 @@ import { Navigate, Route, Routes } from 'react-router'
 import { useSesion } from '../hooks/useSesion'
 import { EntradaProvisional } from '../paginas/cuentas/EntradaProvisional'
 import { EnConstruccion } from '../paginas/EnConstruccion'
+import { DetalleDeTrabajo } from '../paginas/trabajos/DetalleDeTrabajo'
+import { Inicio } from '../paginas/trabajos/Inicio'
+import { PerfilDeNegocio } from '../paginas/trabajos/PerfilDeNegocio'
+import { Trabajos } from '../paginas/trabajos/Trabajos'
 import { PlantillaConMenu } from '../plantillas/PlantillaConMenu'
 
 const rutasDeEstudiante = (
   <>
-    <Route index element={<EnConstruccion titulo="Inicio" tarjeta="CAM-21" />} />
-    <Route path="trabajo" element={<EnConstruccion titulo="Trabajo" tarjeta="CAM-21" />} />
+    <Route index element={<Inicio />} />
+    <Route path="trabajo" element={<Trabajos />} />
+    <Route path="trabajo/:ofertaId" element={<DetalleDeTrabajo />} />
+    <Route path="negocios/:negocioId" element={<PerfilDeNegocio />} />
     <Route path="aceptados" element={<EnConstruccion titulo="Aceptados" tarjeta="CAM-25" />} />
     <Route path="historial" element={<EnConstruccion titulo="Historial" tarjeta="CAM-25" />} />
     <Route path="perfil" element={<EnConstruccion titulo="Mi perfil" tarjeta="CAM-29" />} />
