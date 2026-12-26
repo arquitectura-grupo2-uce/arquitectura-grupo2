@@ -81,4 +81,4 @@ Con los datos de ejemplo, el código de ingreso `0000` muestra el error y cualqu
 
 ## Estado
 
-Lista la base: menús, componentes comunes y cliente de la API. Cada pantalla dice qué tarjeta la construye.
+Listas la base (menús, componentes comunes y cliente de la API) y las pantallas de cuentas y creación de perfil de estudiante (CAM-17). El resto de pantallas muestra qué tarjeta la construye.

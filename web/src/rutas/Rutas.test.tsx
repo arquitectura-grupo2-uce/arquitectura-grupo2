@@ -29,3 +29,27 @@ test.each([
     expect(pagina).not.toContain(ajena)
   }
 })
+
+test('un estudiante con perfil incompleto siempre abre crear perfil', async () => {
+  const sesion = await pedir('post', '/sesiones', {
+    cuerpo: { correo: 'dani@uce.edu.ec', codigo: '1234' },
+  })
+  guardarSesion({ ...sesion, perfilCompleto: false })
+  for (const ruta of ['/', '/trabajo', '/perfil']) {
+    const pagina = abrir(ruta)
+    expect(pagina).toContain('Paso 1 de 5')
+    expect(pagina).not.toContain('Aceptados')
+  }
+  guardarSesion({ ...sesion, perfilCompleto: true })
+  expect(abrir('/')).toContain('Aceptados')
+})
+
+test('un empleador con perfil incompleto entra a su menú sin pasar por crear perfil', async () => {
+  const sesion = await pedir('post', '/sesiones', {
+    cuerpo: { correo: 'raul@elportal.example', codigo: '1234' },
+  })
+  guardarSesion({ ...sesion, perfilCompleto: false })
+  const pagina = abrir('/')
+  expect(pagina).toContain('Postulantes')
+  expect(pagina).not.toContain('Paso 1 de 5')
+})
