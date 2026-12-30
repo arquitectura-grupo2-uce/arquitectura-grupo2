@@ -835,6 +835,11 @@
   outline-offset: 2px;
 }
 
+/* El borde de la carta elegida sobresale: sin este margen pisa el texto. */
+.cartas-juego {
+  margin-bottom: 1rem;
+}
+
 .carta-gusto:disabled {
   opacity: 0.7;
   cursor: wait;
