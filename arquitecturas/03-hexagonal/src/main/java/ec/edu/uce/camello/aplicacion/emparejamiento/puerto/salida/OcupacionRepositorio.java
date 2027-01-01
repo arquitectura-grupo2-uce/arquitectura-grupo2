@@ -9,8 +9,6 @@ public interface OcupacionRepositorio {
 
     List<Ocupacion> trabajosDe(long estudianteId);
 
-    void bloquearSemanaDe(long estudianteId);
-
     void ocupar(long estudianteId, long trabajoId, String titulo, Turno turno);
 
     void liberar(long trabajoId);

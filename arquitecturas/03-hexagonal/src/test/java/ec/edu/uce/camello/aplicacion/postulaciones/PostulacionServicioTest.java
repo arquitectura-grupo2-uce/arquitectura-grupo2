@@ -394,6 +394,13 @@ class PostulacionServicioTest {
         }
 
         @Override
+        public void liberarHorario(long trabajoId) {
+            if (trabajoOcupado == trabajoId) {
+                trabajoOcupado = 0L;
+            }
+        }
+
+        @Override
         public void registrarTrabajoTerminado(long estudianteId, long trabajoId, String categoria) {
         }
     }
