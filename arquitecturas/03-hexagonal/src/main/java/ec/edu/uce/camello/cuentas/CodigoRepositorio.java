@@ -1,81 +1,113 @@
 package ec.edu.uce.camello.cuentas;
 
+import java.time.Duration;
 import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Repository;
 
 import ec.edu.uce.camello.cuentas.dominio.ReglasDeCodigo;
 
-/** Acceso a la tabla codigo_ingreso. */
+/** Acceso en Redis a los códigos de ingreso: clave codigo:{cuentaId}. */
 @Repository
 public class CodigoRepositorio {
 
-    private final JdbcTemplate jdbcTemplate;
+    private static final String PREFIJO = "codigo:";
 
-    public CodigoRepositorio(JdbcTemplate jdbcTemplate) {
-        this.jdbcTemplate = jdbcTemplate;
+    private static final DefaultRedisScript<Long> SCRIPT_INSERTAR = new DefaultRedisScript<>("""
+            redis.call('DEL', KEYS[1])
+            redis.call('HSET', KEYS[1],
+                'cuentaId', ARGV[1],
+                'codigoHash', ARGV[2],
+                'creadoEn', ARGV[3],
+                'venceEn', ARGV[4],
+                'intentosFallidos', '0',
+                'usadoEn', '')
+            redis.call('PEXPIRE', KEYS[1], ARGV[5])
+            return 1
+            """, Long.class);
+
+    private static final DefaultRedisScript<Long> SCRIPT_INVALIDAR = new DefaultRedisScript<>("""
+            if redis.call('EXISTS', KEYS[1]) == 0 then
+              return 0
+            end
+            local usadoEn = redis.call('HGET', KEYS[1], 'usadoEn')
+            if not usadoEn or usadoEn == '' then
+              redis.call('HSET', KEYS[1], 'usadoEn', ARGV[1])
+            end
+            return 1
+            """, Long.class);
+
+    private static final DefaultRedisScript<String> SCRIPT_CONSUMIR = new DefaultRedisScript<>("""
+            local key = KEYS[1]
+            if redis.call('EXISTS', key) == 0 then
+              return 'NO_EXISTE'
+            end
+            local usadoEn = redis.call('HGET', key, 'usadoEn')
+            if usadoEn and usadoEn ~= '' then
+              return 'USADO'
+            end
+            local venceEn = tonumber(redis.call('HGET', key, 'venceEn'))
+            local ahoraMs = tonumber(ARGV[2])
+            if not venceEn or ahoraMs >= venceEn then
+              return 'VENCIDO'
+            end
+            local intentos = tonumber(redis.call('HGET', key, 'intentosFallidos') or '0')
+            local maxIntentos = tonumber(ARGV[3])
+            if intentos >= maxIntentos then
+              return 'ANULADO'
+            end
+            local hash = redis.call('HGET', key, 'codigoHash')
+            if hash == ARGV[1] then
+              redis.call('HSET', key, 'usadoEn', ARGV[2])
+              return 'SIRVE'
+            end
+            redis.call('HINCRBY', key, 'intentosFallidos', 1)
+            return 'INCORRECTO'
+            """, String.class);
+
+    private final StringRedisTemplate redis;
+
+    public CodigoRepositorio(StringRedisTemplate redis) {
+        this.redis = redis;
     }
 
-    /** Un código nuevo anula los anteriores que todavía no se usaron. */
+    /** Un código nuevo anula el anterior que todavía no se usó. */
     public void invalidarVigentes(long cuentaId, Instant ahora) {
-        jdbcTemplate.update("""
-                UPDATE codigo_ingreso
-                SET usado_en = ?
-                WHERE cuenta_id = ? AND usado_en IS NULL
-                """, enBase(ahora), cuentaId);
+        redis.execute(SCRIPT_INVALIDAR, List.of(clave(cuentaId)), String.valueOf(ahora.toEpochMilli()));
     }
 
     public void insertar(long cuentaId, String codigoHash, Instant creadoEn, Instant venceEn) {
-        jdbcTemplate.update("""
-                INSERT INTO codigo_ingreso (cuenta_id, codigo_hash, creado_en, vence_en)
-                VALUES (?, ?, ?, ?)
-                """, cuentaId, codigoHash, enBase(creadoEn), enBase(venceEn));
+        long ttlMs = Math.max(1L, Duration.between(creadoEn, venceEn).toMillis());
+        redis.execute(
+                SCRIPT_INSERTAR,
+                List.of(clave(cuentaId)),
+                String.valueOf(cuentaId),
+                codigoHash,
+                String.valueOf(creadoEn.toEpochMilli()),
+                String.valueOf(venceEn.toEpochMilli()),
+                String.valueOf(ttlMs));
     }
 
-    public Optional<ReglasDeCodigo.CodigoGuardado> buscarUltimoParaActualizar(long cuentaId) {
-        return jdbcTemplate.query("""
-                SELECT id, cuenta_id, codigo_hash, creado_en, vence_en, intentos_fallidos, usado_en
-                FROM codigo_ingreso
-                WHERE cuenta_id = ?
-                ORDER BY creado_en DESC, id DESC
-                LIMIT 1
-                FOR UPDATE
-                """, (fila, numero) -> new ReglasDeCodigo.CodigoGuardado(
-                fila.getLong("id"),
-                fila.getLong("cuenta_id"),
-                fila.getString("codigo_hash"),
-                fila.getObject("creado_en", OffsetDateTime.class).toInstant(),
-                fila.getObject("vence_en", OffsetDateTime.class).toInstant(),
-                fila.getInt("intentos_fallidos"),
-                instante(fila.getObject("usado_en", OffsetDateTime.class))), cuentaId)
-                .stream().findFirst();
+    /** Evalúa y consume o incrementa intentos en una sola operación atómica en Redis. */
+    public Optional<ReglasDeCodigo.EstadoDeCodigo> consumirSiSirve(
+            long cuentaId, String huellaPresentada, Instant ahora) {
+        String resultado = redis.execute(
+                SCRIPT_CONSUMIR,
+                List.of(clave(cuentaId)),
+                huellaPresentada,
+                String.valueOf(ahora.toEpochMilli()),
+                String.valueOf(ReglasDeCodigo.MAX_INTENTOS_FALLIDOS));
+        if (resultado == null || "NO_EXISTE".equals(resultado)) {
+            return Optional.empty();
+        }
+        return Optional.of(ReglasDeCodigo.EstadoDeCodigo.valueOf(resultado));
     }
 
-    public void registrarIntentoFallido(long codigoId) {
-        jdbcTemplate.update("""
-                UPDATE codigo_ingreso
-                SET intentos_fallidos = intentos_fallidos + 1
-                WHERE id = ? AND intentos_fallidos < ?
-                """, codigoId, ReglasDeCodigo.MAX_INTENTOS_FALLIDOS);
-    }
-
-    public void marcarUsado(long codigoId, Instant ahora) {
-        jdbcTemplate.update("""
-                UPDATE codigo_ingreso
-                SET usado_en = ?
-                WHERE id = ? AND usado_en IS NULL
-                """, enBase(ahora), codigoId);
-    }
-
-    private static OffsetDateTime enBase(Instant instante) {
-        return OffsetDateTime.ofInstant(instante, ZoneOffset.UTC);
-    }
-
-    private static Instant instante(OffsetDateTime valor) {
-        return valor == null ? null : valor.toInstant();
+    private static String clave(long cuentaId) {
+        return PREFIJO + cuentaId;
     }
 }

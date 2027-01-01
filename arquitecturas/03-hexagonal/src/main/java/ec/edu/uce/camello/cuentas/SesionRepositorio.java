@@ -1,29 +1,88 @@
 package ec.edu.uce.camello.cuentas;
 
+import java.time.Duration;
 import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Repository;
 
 import ec.edu.uce.camello.cuentas.dominio.ReglasDeSesion;
 
-/** Acceso a la tabla sesion. */
+/** Acceso en Redis a las sesiones: sesion:{id} y contador sesion:contador. */
 @Repository
 public class SesionRepositorio {
 
-    private final JdbcTemplate jdbcTemplate;
+    private static final String PREFIJO = "sesion:";
+    private static final String CONTADOR = "sesion:contador";
 
-    public SesionRepositorio(JdbcTemplate jdbcTemplate) {
-        this.jdbcTemplate = jdbcTemplate;
+    private static final DefaultRedisScript<Long> SCRIPT_CREAR = new DefaultRedisScript<>("""
+            redis.call('HSET', KEYS[1],
+                'id', ARGV[1],
+                'cuentaId', ARGV[2],
+                'tokenRenovacionHash', ARGV[3],
+                'creadaEn', ARGV[4],
+                'venceEn', ARGV[5],
+                'cerradaEn', '')
+            redis.call('PEXPIRE', KEYS[1], ARGV[6])
+            return 1
+            """, Long.class);
+
+    private static final DefaultRedisScript<String> SCRIPT_ROTAR = new DefaultRedisScript<>("""
+            local key = KEYS[1]
+            if redis.call('EXISTS', key) == 0 then
+              return 'NO_EXISTE'
+            end
+            local cuentaId = redis.call('HGET', key, 'cuentaId')
+            if cuentaId ~= ARGV[1] then
+              return 'NO_EXISTE'
+            end
+            local cerradaEn = redis.call('HGET', key, 'cerradaEn')
+            if cerradaEn and cerradaEn ~= '' then
+              return 'CERRADA'
+            end
+            local actual = redis.call('HGET', key, 'tokenRenovacionHash')
+            if not actual or string.sub(actual, 1, 9) == 'revocada:' then
+              return 'REVOCADA'
+            end
+            local venceEn = tonumber(redis.call('HGET', key, 'venceEn'))
+            local ahoraMs = tonumber(ARGV[4])
+            if not venceEn or ahoraMs >= venceEn then
+              return 'VENCIDA'
+            end
+            if actual == ARGV[2] then
+              redis.call('HSET', key, 'tokenRenovacionHash', ARGV[3], 'venceEn', ARGV[5])
+              redis.call('PEXPIRE', key, ARGV[6])
+              return 'RENOVAR'
+            end
+            redis.call('HSET', key, 'cerradaEn', ARGV[4])
+            return 'REUTILIZADA'
+            """, String.class);
+
+    private static final DefaultRedisScript<Long> SCRIPT_REVOCAR = new DefaultRedisScript<>("""
+            local key = KEYS[1]
+            if redis.call('EXISTS', key) == 0 then
+              return 0
+            end
+            local cerradaEn = redis.call('HGET', key, 'cerradaEn')
+            if not cerradaEn or cerradaEn == '' then
+              redis.call('HSET', key, 'tokenRenovacionHash', ARGV[1])
+            end
+            return 1
+            """, Long.class);
+
+    private final StringRedisTemplate redis;
+
+    public SesionRepositorio(StringRedisTemplate redis) {
+        this.redis = redis;
     }
 
-    /** Reserva el id antes de insertar para poder firmar el token de renovación con su sesión. */
+    /** Reserva el id antes de crear la sesión para firmar el token de renovación con su id. */
     public long reservarId() {
-        Long id = jdbcTemplate.queryForObject(
-                "SELECT nextval(pg_get_serial_sequence('sesion', 'id'))", Long.class);
+        Long id = redis.opsForValue().increment(CONTADOR);
         if (id == null) {
             throw new IllegalStateException("No se pudo reservar el id de la sesión.");
         }
@@ -32,66 +91,70 @@ public class SesionRepositorio {
 
     public void crear(
             long id, long cuentaId, String tokenRenovacionHash, Instant creadaEn, Instant venceEn) {
-        jdbcTemplate.update("""
-                INSERT INTO sesion (id, cuenta_id, token_renovacion_hash, creada_en, vence_en)
-                VALUES (?, ?, ?, ?, ?)
-                """, id, cuentaId, tokenRenovacionHash, enBase(creadaEn), enBase(venceEn));
+        long ttlMs = Math.max(1L, Duration.between(creadaEn, venceEn).toMillis());
+        redis.execute(
+                SCRIPT_CREAR,
+                List.of(clave(id)),
+                String.valueOf(id),
+                String.valueOf(cuentaId),
+                tokenRenovacionHash,
+                String.valueOf(creadaEn.toEpochMilli()),
+                String.valueOf(venceEn.toEpochMilli()),
+                String.valueOf(ttlMs));
     }
 
     public Optional<ReglasDeSesion.SesionGuardada> buscarPorId(long sesionId) {
-        return buscar(sesionId, false);
+        Map<Object, Object> campos = redis.opsForHash().entries(clave(sesionId));
+        if (campos.isEmpty()) {
+            return Optional.empty();
+        }
+        String cerradaTexto = texto(campos.get("cerradaEn"));
+        Instant cerradaEn = cerradaTexto == null || cerradaTexto.isEmpty()
+                ? null
+                : Instant.ofEpochMilli(Long.parseLong(cerradaTexto));
+        return Optional.of(new ReglasDeSesion.SesionGuardada(
+                Long.parseLong(texto(campos.get("id"))),
+                Long.parseLong(texto(campos.get("cuentaId"))),
+                texto(campos.get("tokenRenovacionHash")),
+                Instant.ofEpochMilli(Long.parseLong(texto(campos.get("creadaEn")))),
+                Instant.ofEpochMilli(Long.parseLong(texto(campos.get("venceEn")))),
+                cerradaEn));
     }
 
-    public Optional<ReglasDeSesion.SesionGuardada> buscarParaActualizar(long sesionId) {
-        return buscar(sesionId, true);
-    }
-
-    public void registrarRenovacion(long sesionId, String tokenRenovacionHash, Instant venceEn) {
-        jdbcTemplate.update("""
-                UPDATE sesion
-                SET token_renovacion_hash = ?, vence_en = ?
-                WHERE id = ? AND cerrada_en IS NULL
-                """, tokenRenovacionHash, enBase(venceEn), sesionId);
-    }
-
-    public void cerrar(long sesionId, Instant ahora) {
-        jdbcTemplate.update("""
-                UPDATE sesion
-                SET cerrada_en = ?
-                WHERE id = ? AND cerrada_en IS NULL
-                """, enBase(ahora), sesionId);
+    /** Verifica y rota (o cierra si hubo reutilización) de forma atómica en Redis. */
+    public Optional<ReglasDeSesion.ResultadoDeRenovacion> rotarSiValida(
+            long sesionId,
+            long cuentaId,
+            String huellaPresentada,
+            String nuevaHuella,
+            Instant ahora,
+            Instant nuevoVenceEn) {
+        long ttlMs = Math.max(1L, Duration.between(ahora, nuevoVenceEn).toMillis());
+        String resultado = redis.execute(
+                SCRIPT_ROTAR,
+                List.of(clave(sesionId)),
+                String.valueOf(cuentaId),
+                huellaPresentada,
+                nuevaHuella,
+                String.valueOf(ahora.toEpochMilli()),
+                String.valueOf(nuevoVenceEn.toEpochMilli()),
+                String.valueOf(ttlMs));
+        if (resultado == null || "NO_EXISTE".equals(resultado)) {
+            return Optional.empty();
+        }
+        return Optional.of(ReglasDeSesion.ResultadoDeRenovacion.valueOf(resultado));
     }
 
     /** Anula el token de renovación sin cerrar el token de acceso, que vence por su cuenta. */
     public void revocarRenovacion(long sesionId, String marcador) {
-        jdbcTemplate.update("""
-                UPDATE sesion
-                SET token_renovacion_hash = ?
-                WHERE id = ? AND cerrada_en IS NULL
-                """, marcador, sesionId);
+        redis.execute(SCRIPT_REVOCAR, List.of(clave(sesionId)), marcador);
     }
 
-    private Optional<ReglasDeSesion.SesionGuardada> buscar(long sesionId, boolean bloquear) {
-        String consulta = """
-                SELECT id, cuenta_id, token_renovacion_hash, creada_en, vence_en, cerrada_en
-                FROM sesion
-                WHERE id = ?
-                """ + (bloquear ? " FOR UPDATE" : "");
-        return jdbcTemplate.query(consulta, (fila, numero) -> new ReglasDeSesion.SesionGuardada(
-                fila.getLong("id"),
-                fila.getLong("cuenta_id"),
-                fila.getString("token_renovacion_hash"),
-                fila.getObject("creada_en", OffsetDateTime.class).toInstant(),
-                fila.getObject("vence_en", OffsetDateTime.class).toInstant(),
-                instante(fila.getObject("cerrada_en", OffsetDateTime.class))), sesionId)
-                .stream().findFirst();
+    private static String clave(long sesionId) {
+        return PREFIJO + sesionId;
     }
 
-    private static OffsetDateTime enBase(Instant instante) {
-        return OffsetDateTime.ofInstant(instante, ZoneOffset.UTC);
-    }
-
-    private static Instant instante(OffsetDateTime valor) {
-        return valor == null ? null : valor.toInstant();
+    private static String texto(Object valor) {
+        return valor == null ? null : valor.toString();
     }
 }
