@@ -9,17 +9,22 @@ import ec.edu.uce.camello.aplicacion.emparejamiento.puerto.entrada.ReservarHorar
 import ec.edu.uce.camello.aplicacion.postulaciones.puerto.entrada.ConsultarPostulaciones;
 import ec.edu.uce.camello.aplicacion.postulaciones.puerto.entrada.DecidirPostulacion;
 import ec.edu.uce.camello.aplicacion.postulaciones.puerto.entrada.Postular;
+import ec.edu.uce.camello.aplicacion.postulaciones.puerto.salida.BandejaDeSalida;
 import ec.edu.uce.camello.aplicacion.postulaciones.puerto.salida.ConsultaDeParticipantes;
 import ec.edu.uce.camello.aplicacion.postulaciones.puerto.salida.GestionDeOfertas;
+import ec.edu.uce.camello.aplicacion.postulaciones.puerto.salida.HorarioAceptadoRepositorio;
 import ec.edu.uce.camello.aplicacion.postulaciones.puerto.salida.NotaRepositorio;
 import ec.edu.uce.camello.aplicacion.postulaciones.puerto.salida.PostulacionRepositorio;
 import ec.edu.uce.camello.aplicacion.postulaciones.puerto.salida.TrabajoRepositorio;
 import ec.edu.uce.camello.aplicacion.postulaciones.puerto.salida.Transaccion;
 import ec.edu.uce.camello.dominio.cuentas.DatosDelPostulante;
+import ec.edu.uce.camello.dominio.emparejamiento.Bloque;
+import ec.edu.uce.camello.dominio.emparejamiento.Dia;
 import ec.edu.uce.camello.dominio.emparejamiento.Recomendacion;
 import ec.edu.uce.camello.dominio.errores.CodigoDeError;
 import ec.edu.uce.camello.dominio.errores.ErrorDeNegocio;
 import ec.edu.uce.camello.dominio.ofertas.Oferta;
+import ec.edu.uce.camello.dominio.ofertas.Turno;
 import ec.edu.uce.camello.dominio.postulaciones.EstadoDePostulacion;
 import ec.edu.uce.camello.dominio.postulaciones.Postulacion;
 import ec.edu.uce.camello.dominio.postulaciones.PostulacionEnviada;
@@ -30,6 +35,8 @@ public class PostulacionServicio implements Postular, ConsultarPostulaciones, De
 
     private final PostulacionRepositorio postulaciones;
     private final TrabajoRepositorio trabajos;
+    private final HorarioAceptadoRepositorio horariosAceptados;
+    private final BandejaDeSalida bandeja;
     private final NotaRepositorio notas;
     private final GestionDeOfertas ofertas;
     private final ConsultarRecomendaciones recomendaciones;
@@ -40,6 +47,8 @@ public class PostulacionServicio implements Postular, ConsultarPostulaciones, De
     public PostulacionServicio(
             PostulacionRepositorio postulaciones,
             TrabajoRepositorio trabajos,
+            HorarioAceptadoRepositorio horariosAceptados,
+            BandejaDeSalida bandeja,
             NotaRepositorio notas,
             GestionDeOfertas ofertas,
             ConsultarRecomendaciones recomendaciones,
@@ -48,6 +57,8 @@ public class PostulacionServicio implements Postular, ConsultarPostulaciones, De
             Transaccion transacciones) {
         this.postulaciones = postulaciones;
         this.trabajos = trabajos;
+        this.horariosAceptados = horariosAceptados;
+        this.bandeja = bandeja;
         this.notas = notas;
         this.ofertas = ofertas;
         this.recomendaciones = recomendaciones;
@@ -59,12 +70,13 @@ public class PostulacionServicio implements Postular, ConsultarPostulaciones, De
     @Override
     public PostulacionEnviada postular(long estudianteId, long ofertaId) {
         return transacciones.ejecutar(() -> {
+            horariosAceptados.bloquearOferta(ofertaId);
             Oferta oferta = ofertas.buscarOferta(ofertaId);
             Recomendacion recomendacion = recomendaciones.ver(estudianteId, ofertaId);
             if (postulaciones.yaPostulo(ofertaId, estudianteId)) {
                 throw new ErrorDeNegocio(CodigoDeError.YA_POSTULASTE, "Ya postulaste a este trabajo.");
             }
-            if (oferta.estaCerrada()) {
+            if (oferta.estaCerrada() || postulaciones.tieneAceptada(ofertaId)) {
                 throw new ErrorDeNegocio(CodigoDeError.OFERTA_CERRADA, "Ya eligieron a otra persona.");
             }
             if (recomendacion.choca()) {
@@ -95,15 +107,20 @@ public class PostulacionServicio implements Postular, ConsultarPostulaciones, De
         return postulaciones.recibidasEn(ofertaId).stream().map(this::conPostulante).toList();
     }
 
-    /** Todo se guarda junto: la decisión, el trabajo, la oferta y el horario ocupado. */
+    /** Guarda decisión, trabajo, horario y evento saliente en una transacción local y luego entrega. */
     @Override
     public PostulacionRecibida decidir(long empleadorId, long postulacionId, EstadoDePostulacion decision) {
-        return transacciones.ejecutar(() -> {
-            long ofertaId = exigirPostulacion(postulacionId).ofertaId();
-            Oferta oferta = ofertas.buscarOferta(ofertaId);
-            exigirQueSeaSuya(oferta, empleadorId);
+        Postulacion inicial = exigirPostulacion(postulacionId);
+        boolean requiereEntrega = decision == EstadoDePostulacion.ACEPTADA
+                || inicial.estado() == EstadoDePostulacion.ACEPTADA;
+        PostulacionRecibida resultado = transacciones.ejecutar(() -> {
+            Postulacion actual = exigirPostulacion(postulacionId);
+            horariosAceptados.bloquearOfertaYEstudiante(actual.ofertaId(), actual.estudianteId());
 
             Postulacion postulacion = exigirPostulacion(postulacionId);
+            Oferta oferta = ofertas.buscarOferta(postulacion.ofertaId());
+            exigirQueSeaSuya(oferta, empleadorId);
+
             if (!postulacion.estado().puedePasarA(decision)) {
                 throw cambioNoPermitido("Ese cambio ya no se puede hacer.");
             }
@@ -115,28 +132,45 @@ public class PostulacionServicio implements Postular, ConsultarPostulaciones, De
             postulaciones.cambiarEstado(postulacionId, decision);
             return conPostulante(exigirPostulacion(postulacionId));
         });
+        if (requiereEntrega) {
+            bandeja.intentarEntregar();
+        }
+        return resultado;
     }
 
     private void aceptar(Postulacion postulacion, Oferta oferta) {
-        if (oferta.estaCerrada()) {
+        if (oferta.estaCerrada() || postulaciones.tieneAceptada(oferta.id())) {
             throw new ErrorDeNegocio(CodigoDeError.OFERTA_CERRADA, "Ya elegiste a otra persona.");
         }
-        if (!horario.sigueCabiendo(postulacion.estudianteId(), oferta.id())) {
+        if (chocaConHorarioAceptado(postulacion.estudianteId(), oferta.turno())
+                || !horario.sigueCabiendo(postulacion.estudianteId(), oferta.id())) {
             // El horario del estudiante es privado: no se dice con qué choca.
             throw new ErrorDeNegocio(CodigoDeError.CHOCA_CON_HORARIO,
                     "Este estudiante ya no tiene libre ese horario.");
         }
         long trabajoId = trabajos.crear(postulacion.id());
-        horario.ocuparHorario(postulacion.estudianteId(), trabajoId, oferta);
-        ofertas.cerrarOferta(oferta.id());
+        horariosAceptados.guardar(trabajoId, postulacion.estudianteId(), oferta.turno());
+        bandeja.registrarAceptacion(
+                oferta.id(), postulacion.estudianteId(), trabajoId, oferta.titulo(), oferta.turno());
     }
 
-    /** Al borrar el trabajo, la base también borra el horario que ocupaba. */
     private void deshacerAceptacion(Postulacion postulacion) {
-        if (!trabajos.borrarSinEmpezar(postulacion.id())) {
-            throw cambioNoPermitido("El trabajo ya empezó.");
-        }
-        ofertas.reabrirOferta(postulacion.ofertaId());
+        long trabajoId = trabajos.borrarSinEmpezar(postulacion.id())
+                .orElseThrow(() -> cambioNoPermitido("El trabajo ya empezó."));
+        horariosAceptados.borrar(trabajoId);
+        bandeja.registrarDeshacer(postulacion.ofertaId(), trabajoId);
+    }
+
+    private boolean chocaConHorarioAceptado(long estudianteId, Turno turno) {
+        Bloque nuevo = bloqueDe(turno);
+        return horariosAceptados.bloquesDe(estudianteId).stream()
+                .anyMatch(ocupado -> ocupado.chocaCon(nuevo));
+    }
+
+    private static Bloque bloqueDe(Turno turno) {
+        return turno.esDeUnSoloDia()
+                ? new Bloque(turno.fecha(), turno.desde(), turno.hasta())
+                : new Bloque(Dia.valueOf(turno.dia()).deLaSemana(), turno.desde(), turno.hasta());
     }
 
     private PostulacionRecibida conPostulante(Postulacion postulacion) {

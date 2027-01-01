@@ -6,11 +6,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-import ec.edu.uce.camello.aplicacion.emparejamiento.puerto.entrada.ReservarHorario;
 import ec.edu.uce.camello.aplicacion.postulaciones.puerto.entrada.GestionarTrabajos;
+import ec.edu.uce.camello.aplicacion.postulaciones.puerto.salida.BandejaDeSalida;
 import ec.edu.uce.camello.aplicacion.postulaciones.puerto.salida.CalificacionRepositorio;
 import ec.edu.uce.camello.aplicacion.postulaciones.puerto.salida.ConsultaDeParticipantes;
 import ec.edu.uce.camello.aplicacion.postulaciones.puerto.salida.GestionDeOfertas;
+import ec.edu.uce.camello.aplicacion.postulaciones.puerto.salida.HorarioAceptadoRepositorio;
 import ec.edu.uce.camello.aplicacion.postulaciones.puerto.salida.TrabajoRepositorio;
 import ec.edu.uce.camello.aplicacion.postulaciones.puerto.salida.Transaccion;
 import ec.edu.uce.camello.dominio.cuentas.DatosDelPostulante;
@@ -26,25 +27,28 @@ import ec.edu.uce.camello.dominio.postulaciones.TrabajoGuardado;
 public class TrabajoServicio implements GestionarTrabajos {
 
     private final TrabajoRepositorio trabajos;
+    private final HorarioAceptadoRepositorio horariosAceptados;
+    private final BandejaDeSalida bandeja;
     private final CalificacionRepositorio calificaciones;
     private final GestionDeOfertas ofertas;
-    private final ReservarHorario horario;
     private final ConsultaDeParticipantes participantes;
     private final Transaccion transacciones;
     private final Clock reloj;
 
     public TrabajoServicio(
             TrabajoRepositorio trabajos,
+            HorarioAceptadoRepositorio horariosAceptados,
+            BandejaDeSalida bandeja,
             CalificacionRepositorio calificaciones,
             GestionDeOfertas ofertas,
-            ReservarHorario horario,
             ConsultaDeParticipantes participantes,
             Transaccion transacciones,
             Clock reloj) {
         this.trabajos = trabajos;
+        this.horariosAceptados = horariosAceptados;
+        this.bandeja = bandeja;
         this.calificaciones = calificaciones;
         this.ofertas = ofertas;
-        this.horario = horario;
         this.participantes = participantes;
         this.transacciones = transacciones;
         this.reloj = reloj;
@@ -63,10 +67,14 @@ public class TrabajoServicio implements GestionarTrabajos {
                 .toList();
     }
 
-    /** Al terminar, también se libera el horario y se suma la experiencia. Todo se guarda junto. */
+    /** Al terminar, borra el horario local y registra el evento saliente en la misma transacción. */
     @Override
     public Trabajo avanzarTrabajo(long cuentaId, Rol rol, long trabajoId, EstadoDeTrabajo siguiente) {
-        return transacciones.ejecutar(() -> {
+        Trabajo resultado = transacciones.ejecutar(() -> {
+            TrabajoGuardado inicial = exigirTrabajo(trabajoId);
+            if (siguiente == EstadoDeTrabajo.TERMINADO) {
+                horariosAceptados.bloquearOferta(inicial.ofertaId());
+            }
             TrabajoGuardado trabajo = trabajos.buscarParaCambiar(trabajoId).orElseThrow(TrabajoServicio::noExiste);
             Oferta oferta = ofertas.buscarOferta(trabajo.ofertaId());
             if (oferta.negocioId() != cuentaId) {
@@ -82,10 +90,16 @@ public class TrabajoServicio implements GestionarTrabajos {
                 trabajos.empezar(trabajoId, reloj.instant());
             } else {
                 trabajos.terminar(trabajoId, reloj.instant());
-                horario.registrarTrabajoTerminado(trabajo.estudianteId(), trabajoId, oferta.categoria());
+                horariosAceptados.borrar(trabajoId);
+                bandeja.registrarTerminado(
+                        trabajo.ofertaId(), trabajo.estudianteId(), trabajoId, oferta.categoria());
             }
             return armarTrabajo(exigirTrabajo(trabajoId), oferta, rol);
         });
+        if (siguiente == EstadoDeTrabajo.TERMINADO) {
+            bandeja.intentarEntregar();
+        }
+        return resultado;
     }
 
     private Trabajo armarTrabajo(TrabajoGuardado trabajo, Oferta oferta, Rol rol) {

@@ -13,6 +13,8 @@ public interface PostulacionRepositorio {
 
     boolean yaPostulo(long ofertaId, long estudianteId);
 
+    boolean tieneAceptada(long ofertaId);
+
     Optional<Postulacion> buscarPorId(long postulacionId);
 
     List<Postulacion> enviadasPor(long estudianteId);

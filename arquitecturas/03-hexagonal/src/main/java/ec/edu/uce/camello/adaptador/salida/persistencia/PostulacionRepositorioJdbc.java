@@ -60,6 +60,15 @@ public class PostulacionRepositorioJdbc implements PostulacionRepositorio {
     }
 
     @Override
+    public boolean tieneAceptada(long ofertaId) {
+        return Boolean.TRUE.equals(jdbcTemplate.queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1 FROM postulacion WHERE oferta_id = ? AND estado = 'ACEPTADA'
+                )
+                """, Boolean.class, ofertaId));
+    }
+
+    @Override
     public Optional<Postulacion> buscarPorId(long postulacionId) {
         return jdbcTemplate.query(CONSULTA + "WHERE id = ?", this::leerPostulacion, postulacionId)
                 .stream().findFirst();

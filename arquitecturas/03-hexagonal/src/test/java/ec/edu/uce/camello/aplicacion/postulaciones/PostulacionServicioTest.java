@@ -20,8 +20,10 @@ import org.junit.jupiter.api.Test;
 
 import ec.edu.uce.camello.aplicacion.emparejamiento.puerto.entrada.ConsultarRecomendaciones;
 import ec.edu.uce.camello.aplicacion.emparejamiento.puerto.entrada.ReservarHorario;
+import ec.edu.uce.camello.aplicacion.postulaciones.puerto.salida.BandejaDeSalida;
 import ec.edu.uce.camello.aplicacion.postulaciones.puerto.salida.ConsultaDeParticipantes;
 import ec.edu.uce.camello.aplicacion.postulaciones.puerto.salida.GestionDeOfertas;
+import ec.edu.uce.camello.aplicacion.postulaciones.puerto.salida.HorarioAceptadoRepositorio;
 import ec.edu.uce.camello.aplicacion.postulaciones.puerto.salida.NotaRepositorio;
 import ec.edu.uce.camello.aplicacion.postulaciones.puerto.salida.PostulacionRepositorio;
 import ec.edu.uce.camello.aplicacion.postulaciones.puerto.salida.TrabajoRepositorio;
@@ -31,6 +33,7 @@ import ec.edu.uce.camello.dominio.cuentas.Nota;
 import ec.edu.uce.camello.dominio.cuentas.NotaDelNegocio;
 import ec.edu.uce.camello.dominio.cuentas.Rol;
 import ec.edu.uce.camello.dominio.emparejamiento.Afinidad;
+import ec.edu.uce.camello.dominio.emparejamiento.Bloque;
 import ec.edu.uce.camello.dominio.emparejamiento.Choque;
 import ec.edu.uce.camello.dominio.emparejamiento.FiltroDeRecomendaciones;
 import ec.edu.uce.camello.dominio.emparejamiento.PaginaDeRecomendaciones;
@@ -57,6 +60,8 @@ class PostulacionServicioTest {
 
     private PostulacionesFalsas postulaciones;
     private TrabajosFalsos trabajos;
+    private HorariosAceptadosFalsos horariosAceptados;
+    private BandejaFalsa bandeja;
     private OfertasFalsas ofertas;
     private RecomendacionesFalsas recomendaciones;
     private HorarioFalso horario;
@@ -66,13 +71,17 @@ class PostulacionServicioTest {
     void preparar() {
         postulaciones = new PostulacionesFalsas();
         trabajos = new TrabajosFalsos();
+        horariosAceptados = new HorariosAceptadosFalsos();
         ofertas = new OfertasFalsas();
         ofertas.guardar(oferta(OFERTA, NEGOCIO, Oferta.PUBLICADA));
         recomendaciones = new RecomendacionesFalsas();
         horario = new HorarioFalso();
+        bandeja = new BandejaFalsa();
         servicio = new PostulacionServicio(
                 postulaciones,
                 trabajos,
+                horariosAceptados,
+                bandeja,
                 new NotasFalsas(),
                 ofertas,
                 recomendaciones,
@@ -222,6 +231,12 @@ class PostulacionServicioTest {
         }
 
         @Override
+        public boolean tieneAceptada(long ofertaId) {
+            return datos.values().stream()
+                    .anyMatch(p -> p.ofertaId() == ofertaId && p.estado() == EstadoDePostulacion.ACEPTADA);
+        }
+
+        @Override
         public Optional<Postulacion> buscarPorId(long postulacionId) {
             return Optional.ofNullable(datos.get(postulacionId));
         }
@@ -285,8 +300,64 @@ class PostulacionServicioTest {
         }
 
         @Override
-        public boolean borrarSinEmpezar(long postulacionId) {
-            return false;
+        public Optional<Long> borrarSinEmpezar(long postulacionId) {
+            return Optional.empty();
+        }
+    }
+
+    private static final class HorariosAceptadosFalsos implements HorarioAceptadoRepositorio {
+        @Override
+        public void bloquearOfertaYEstudiante(long ofertaId, long estudianteId) {
+        }
+
+        @Override
+        public void bloquearOferta(long ofertaId) {
+        }
+
+        @Override
+        public List<Bloque> bloquesDe(long estudianteId) {
+            return List.of();
+        }
+
+        @Override
+        public void guardar(long trabajoId, long estudianteId, Turno turno) {
+        }
+
+        @Override
+        public void borrar(long trabajoId) {
+        }
+    }
+
+    private final class BandejaFalsa implements BandejaDeSalida {
+        private final List<Runnable> pendientes = new ArrayList<>();
+
+        @Override
+        public void registrarAceptacion(
+                long ofertaId, long estudianteId, long trabajoId, String titulo, Turno turno) {
+            pendientes.add(() -> {
+                horario.ocuparHorario(estudianteId, trabajoId, ofertas.buscarOferta(ofertaId));
+                ofertas.cerrarOferta(ofertaId);
+            });
+        }
+
+        @Override
+        public void registrarDeshacer(long ofertaId, long trabajoId) {
+            pendientes.add(() -> {
+                horario.liberarHorario(trabajoId);
+                ofertas.reabrirOferta(ofertaId);
+            });
+        }
+
+        @Override
+        public void registrarTerminado(
+                long ofertaId, long estudianteId, long trabajoId, String categoria) {
+            pendientes.add(() -> horario.registrarTrabajoTerminado(estudianteId, trabajoId, categoria));
+        }
+
+        @Override
+        public void intentarEntregar() {
+            pendientes.forEach(Runnable::run);
+            pendientes.clear();
         }
     }
 
