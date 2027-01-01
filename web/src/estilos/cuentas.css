@@ -157,6 +157,22 @@
   font-size: 0.875rem;
 }
 
+.selector-arquitectura {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--tinta-suave);
+  font-size: 0.875rem;
+}
+
+.selector-arquitectura select {
+  padding: 0.375rem 0.625rem;
+  background: var(--blanco);
+  border: 2px solid var(--linea);
+  border-radius: var(--radio-campo);
+  color: var(--tinta);
+}
+
 .entrada-arcos {
   width: 100%;
   align-self: end;

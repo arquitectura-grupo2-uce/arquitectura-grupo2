@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, expect, test } from 'vitest'
+import { elegirArquitectura } from '../../api/arquitecturas'
 import { pedir } from '../../api/cliente'
 import { estado } from '../../api/ejemplos/estado'
 import { CampoDeSector } from '../../componentes/CampoDeSector'
@@ -21,6 +22,16 @@ const empleadorInicial = structuredClone(estado.empleador)
 afterEach(() => {
   estado.estudiante = structuredClone(estudianteInicial)
   estado.empleador = structuredClone(empleadorInicial)
+})
+
+test('en la entrada se elige qué arquitectura responde', () => {
+  elegirArquitectura('hexagonal')
+  const pagina = renderToStaticMarkup(<Cuentas />)
+  elegirArquitectura('ejemplos')
+
+  expect(pagina).toContain('<option value="hexagonal" selected="">Hexagonal</option>')
+  expect(pagina).toContain('Monolito modular')
+  expect(pagina).not.toContain('Modo de ejemplo')
 })
 
 const fotoDePrueba = () => new File(['imagen'], 'foto.png', { type: 'image/png' })

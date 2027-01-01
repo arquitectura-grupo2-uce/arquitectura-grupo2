@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { arquitecturaActual } from '../../api/arquitecturas'
 import type { components } from '../../api/tipos'
+import { SelectorDeArquitectura } from '../../componentes/SelectorDeArquitectura'
 import { Ingreso } from './Ingreso'
 import { Registro } from './Registro'
 import { VerificacionDeCodigo } from './VerificacionDeCodigo'
@@ -47,6 +48,7 @@ export function Cuentas() {
                 código menos 0000).
               </p>
             )}
+            <SelectorDeArquitectura />
           </div>
 
           <div className="entrada-arcos">
