@@ -74,7 +74,7 @@ INSERT INTO tipo_negocio (nombre, orden) VALUES
   ('Oficina', 7),
   ('Taller', 8),
   ('Otro', 9)
-ON CONFLICT (nombre) DO NOTHING;
+ON CONFLICT DO NOTHING;
 
 -- 5. Los 18 sectores adicionales de Quito alrededor de la UCE (completan los 21 con
 -- los 3 de V2). Fuente de coordenadas: OpenStreetMap (Nominatim), consultado el
