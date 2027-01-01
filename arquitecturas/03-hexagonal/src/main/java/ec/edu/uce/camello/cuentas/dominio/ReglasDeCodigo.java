@@ -26,16 +26,6 @@ public final class ReglasDeCodigo {
         ANULADO
     }
 
-    public record CodigoGuardado(
-            long id,
-            long cuentaId,
-            String codigoHash,
-            Instant creadoEn,
-            Instant venceEn,
-            int intentosFallidos,
-            Instant usadoEn) {
-    }
-
     public static String generar(java.util.random.RandomGenerator azar) {
         return String.format(Locale.ROOT, "%0" + DIGITOS + "d", azar.nextInt(CANTIDAD_DE_CODIGOS));
     }
@@ -46,21 +36,5 @@ public final class ReglasDeCodigo {
 
     public static Instant venceDesde(Instant creadoEn) {
         return creadoEn.plus(VIGENCIA);
-    }
-
-    public static EstadoDeCodigo evaluar(
-            CodigoGuardado codigo, String huellaPresentada, Instant ahora) {
-        if (codigo.usadoEn() != null) {
-            return EstadoDeCodigo.USADO;
-        }
-        if (!ahora.isBefore(codigo.venceEn())) {
-            return EstadoDeCodigo.VENCIDO;
-        }
-        if (codigo.intentosFallidos() >= MAX_INTENTOS_FALLIDOS) {
-            return EstadoDeCodigo.ANULADO;
-        }
-        return Huellas.coinciden(codigo.codigoHash(), huellaPresentada)
-                ? EstadoDeCodigo.SIRVE
-                : EstadoDeCodigo.INCORRECTO;
     }
 }

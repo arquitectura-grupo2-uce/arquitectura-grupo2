@@ -48,26 +48,6 @@ public final class ReglasDeSesion {
         return !sesion.estaCerrada();
     }
 
-    public static ResultadoDeRenovacion evaluarRenovacion(
-            SesionGuardada sesion, String huellaPresentada, Instant ahora) {
-        if (sesion.estaCerrada()) {
-            return ResultadoDeRenovacion.CERRADA;
-        }
-        if (esRevocada(sesion.tokenRenovacionHash())) {
-            return ResultadoDeRenovacion.REVOCADA;
-        }
-        if (!ahora.isBefore(sesion.venceEn())) {
-            return ResultadoDeRenovacion.VENCIDA;
-        }
-        return Huellas.coinciden(sesion.tokenRenovacionHash(), huellaPresentada)
-                ? ResultadoDeRenovacion.RENOVAR
-                : ResultadoDeRenovacion.REUTILIZADA;
-    }
-
-    public static boolean esRevocada(String tokenRenovacionHash) {
-        return tokenRenovacionHash != null && tokenRenovacionHash.startsWith(PREFIJO_REVOCADA);
-    }
-
     /** Al salir se anula la renovación, pero el token de acceso actual sigue hasta vencer. */
     public static String marcadorDeRevocacion() {
         return PREFIJO_REVOCADA + UUID.randomUUID();
