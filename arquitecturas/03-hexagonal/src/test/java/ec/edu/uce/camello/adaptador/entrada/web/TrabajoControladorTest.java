@@ -81,11 +81,8 @@ class TrabajoControladorTest extends PruebaConDatos {
                 .andExpect(jsonPath("$.puedoCalificar").value(true));
         avanzar(trabajo, "TERMINADO").andExpect(status().isOk());
 
-        assertThat(jdbcTemplate.queryForObject("""
-                SELECT cantidad FROM experiencia WHERE estudiante_id = ? AND categoria = 'SOPORTE_TECNICO'
-                """, Integer.class, dani)).isEqualTo(2);
-        assertThat(jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM bloque_ocupado WHERE estudiante_id = ?", Integer.class, dani)).isZero();
+        assertThat(experienciaEnBase(dani, "SOPORTE_TECNICO")).isEqualTo(2);
+        assertThat(contarBloquesOcupados(dani)).isZero();
         esperarConflicto(avanzar(trabajo, "EN_CURSO"), "CAMBIO_NO_PERMITIDO");
     }
 
@@ -192,7 +189,7 @@ class TrabajoControladorTest extends PruebaConDatos {
                 .andExpect(jsonPath("$.campos[0].mensaje")
                         .value("El texto contiene un carácter no permitido."));
 
-        assertThat(jdbcTemplate.queryForObject(
+        assertThat(jdbcPostulaciones.queryForObject(
                 "SELECT count(*) FROM calificacion WHERE trabajo_id = ?", Integer.class, trabajo)).isZero();
         ver("/trabajos/" + trabajo + "/calificaciones", sesionDeDani)
                 .andExpect(status().isOk())
@@ -209,12 +206,12 @@ class TrabajoControladorTest extends PruebaConDatos {
     private long contratar(long ofertaId) {
         long postulacion = postular.postular(dani, ofertaId).id();
         decidirPostulacion.decidir(negocio, postulacion, EstadoDePostulacion.ACEPTADA);
-        return jdbcTemplate.queryForObject(
+        return jdbcPostulaciones.queryForObject(
                 "SELECT id FROM trabajo WHERE postulacion_id = ?", Long.class, postulacion);
     }
 
     private long ofertaDelTrabajo() {
-        return jdbcTemplate.queryForObject("""
+        return jdbcPostulaciones.queryForObject("""
                 SELECT p.oferta_id FROM trabajo t JOIN postulacion p ON p.id = t.postulacion_id WHERE t.id = ?
                 """, Long.class, trabajo);
     }

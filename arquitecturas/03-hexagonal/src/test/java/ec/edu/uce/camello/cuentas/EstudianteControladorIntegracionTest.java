@@ -473,7 +473,7 @@ class EstudianteControladorIntegracionTest extends PruebaConDatos {
         long oferta = crearOferta(
                 negocio, "Soporte técnico en una librería", "SOPORTE_TECNICO",
                 "LUNES", "14:00", "18:00", "Computadoras");
-        long postulacion = jdbcTemplate.queryForObject("""
+        long postulacion = jdbcPostulaciones.queryForObject("""
                 INSERT INTO postulacion (
                     oferta_id, estudiante_id, estado, afinidad_total, afinidad_habilidades,
                     afinidad_experiencia, afinidad_cercania, afinidad_gustos
@@ -481,13 +481,13 @@ class EstudianteControladorIntegracionTest extends PruebaConDatos {
                 VALUES (?, ?, 'ACEPTADA', 81, 40, 12, 19, 10)
                 RETURNING id
                 """, Long.class, oferta, estudiante);
-        long trabajo = jdbcTemplate.queryForObject("""
+        long trabajo = jdbcPostulaciones.queryForObject("""
                 INSERT INTO trabajo (postulacion_id, estado, iniciado_en, terminado_en)
                 VALUES (?, 'TERMINADO', now(), now())
                 RETURNING id
                 """, Long.class, postulacion);
 
-        jdbcTemplate.update("""
+        jdbcPostulaciones.update("""
                 INSERT INTO calificacion (trabajo_id, autor, periodo, nota)
                 VALUES (?, 'EMPLEADOR', '2026-12', 4)
                 """, trabajo);
@@ -496,7 +496,7 @@ class EstudianteControladorIntegracionTest extends PruebaConDatos {
                 .andExpect(jsonPath("$.nota.promedio").isEmpty())
                 .andExpect(jsonPath("$.nota.cantidad").value(0));
 
-        jdbcTemplate.update("""
+        jdbcPostulaciones.update("""
                 INSERT INTO calificacion (trabajo_id, autor, periodo, nota)
                 VALUES (?, 'ESTUDIANTE', '2026-12', 5)
                 """, trabajo);
