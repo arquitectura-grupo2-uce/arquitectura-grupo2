@@ -8,6 +8,7 @@ Un ADR (*Architecture Decision Record*) deja por escrito una decisión important
 | [0002](0002-solo-web.md) | La versión 1 es solo web | Aceptada |
 | [0003](0003-contrato-y-pruebas-compartidas.md) | Un contrato de API y unas pruebas compartidas por las siete arquitecturas | Propuesta |
 | [0004](0004-mismo-stack-backend.md) | El mismo stack para los siete backends | Propuesta |
+| [0005](0005-persistencia-poliglota.md) | Persistencia políglota en la arquitectura hexagonal | Propuesta |
 
 ## Cómo agregar un ADR
 

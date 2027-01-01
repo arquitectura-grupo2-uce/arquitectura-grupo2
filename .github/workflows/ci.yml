@@ -63,6 +63,14 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
+      - name: Levantar las bases de la arquitectura hexagonal
+        working-directory: arquitecturas/03-hexagonal
+        run: |
+          set -euo pipefail
+          cp .env.example .env
+          docker compose up -d
+          grep -E '^(POSTGRES_PUERTO|MONGO_PUERTO|REDIS_PUERTO|POSTGRES_CLAVE_ADMIN|MONGO_CLAVE_ADMIN|CUENTAS_BD_CLAVE|POSTULACIONES_BD_CLAVE|OFERTAS_BD_CLAVE|EMPAREJAMIENTO_BD_CLAVE|REDIS_CLAVE)=' .env >> "$GITHUB_ENV"
+
       - name: Compilar y probar todos los proyectos (Maven o Gradle)
         run: |
           set -euo pipefail
