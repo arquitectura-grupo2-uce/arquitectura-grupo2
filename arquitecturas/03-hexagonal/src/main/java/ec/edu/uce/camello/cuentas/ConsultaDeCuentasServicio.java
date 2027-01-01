@@ -1,5 +1,6 @@
 package ec.edu.uce.camello.cuentas;
 
+import java.util.Collection;
 import java.util.Map;
 import java.util.Optional;
 
@@ -44,8 +45,8 @@ public class ConsultaDeCuentasServicio {
         return repositorio.buscarLocal(negocioId);
     }
 
-    public Map<Long, DatosDelLocal> consultarLocales() {
-        return repositorio.consultarLocales();
+    public Map<Long, DatosDelLocal> buscarLocales(Collection<Long> negocioIds) {
+        return repositorio.buscarLocales(negocioIds);
     }
 
     private static ErrorDeNegocio noExiste() {

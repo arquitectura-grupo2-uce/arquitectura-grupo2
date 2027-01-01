@@ -329,11 +329,6 @@ class PostulacionServicioTest {
         }
 
         @Override
-        public Oferta buscarOfertaParaCambiar(long ofertaId) {
-            return buscarOferta(ofertaId);
-        }
-
-        @Override
         public Map<Long, Oferta> buscarOfertas(Collection<Long> ofertaIds) {
             return ofertaIds.stream().distinct().collect(Collectors.toMap(id -> id, datos::get));
         }

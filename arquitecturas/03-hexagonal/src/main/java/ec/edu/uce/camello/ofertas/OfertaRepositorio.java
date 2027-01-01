@@ -1,18 +1,28 @@
 package ec.edu.uce.camello.ofertas;
 
 import java.math.BigDecimal;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.time.LocalDate;
-import java.time.LocalTime;
-import java.time.OffsetDateTime;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.bson.Document;
+import org.bson.types.Decimal128;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Repository;
 
+import com.mongodb.client.MongoCollection;
+import com.mongodb.client.MongoDatabase;
+import com.mongodb.client.model.Filters;
+import com.mongodb.client.model.FindOneAndUpdateOptions;
+import com.mongodb.client.model.Projections;
+import com.mongodb.client.model.ReturnDocument;
+import com.mongodb.client.model.Sorts;
+import com.mongodb.client.model.Updates;
+
+import ec.edu.uce.camello.adaptador.salida.persistencia.DocumentosDeTurno;
 import ec.edu.uce.camello.dominio.ofertas.Oferta;
 import ec.edu.uce.camello.dominio.ofertas.Turno;
 
@@ -20,130 +30,127 @@ import ec.edu.uce.camello.dominio.ofertas.Turno;
 public class OfertaRepositorio {
 
     private static final BigDecimal SEMANAS_DEL_MES = BigDecimal.valueOf(4);
+    private static final String CONTADOR_OFERTA = "oferta";
 
-    private static final String CONSULTA = """
-            SELECT o.id, o.negocio_id, o.titulo, o.descripcion, o.categoria, o.tipo_turno, o.dia, o.fecha,
-                   o.desde, o.hasta, o.pago_por_dia, o.forma_de_pago, o.estado, o.foto_url, o.publicada_en,
-                   ARRAY(SELECT h.habilidad FROM oferta_habilidad h
-                         WHERE h.oferta_id = o.id ORDER BY h.orden) AS habilidades,
-                   ARRAY(SELECT t.descripcion FROM oferta_tarea t
-                         WHERE t.oferta_id = o.id ORDER BY t.orden) AS tareas
-            FROM oferta o
-            """;
+    private final MongoCollection<Document> ofertas;
+    private final MongoCollection<Document> contadores;
 
-    private final JdbcTemplate jdbcTemplate;
-
-    public OfertaRepositorio(JdbcTemplate jdbcTemplate) {
-        this.jdbcTemplate = jdbcTemplate;
+    public OfertaRepositorio(@Qualifier("mongoOfertas") MongoDatabase base) {
+        this.ofertas = base.getCollection("oferta");
+        this.contadores = base.getCollection("contador");
     }
 
     public List<Oferta> consultarPublicadas() {
-        return jdbcTemplate.query(CONSULTA + "WHERE o.estado = 'PUBLICADA' ORDER BY o.id", this::leerOferta);
+        List<Oferta> resultado = new ArrayList<>();
+        ofertas.find(Filters.eq("estado", Oferta.PUBLICADA))
+                .sort(Sorts.orderBy(Sorts.descending("publicadaEn"), Sorts.descending("_id")))
+                .forEach(doc -> resultado.add(leerOferta(doc)));
+        return resultado;
     }
 
     public Optional<Oferta> buscarPorId(long ofertaId) {
-        return jdbcTemplate.query(CONSULTA + "WHERE o.id = ?", this::leerOferta, ofertaId)
-                .stream().findFirst();
+        Document doc = ofertas.find(Filters.eq("_id", ofertaId)).first();
+        return Optional.ofNullable(doc).map(this::leerOferta);
     }
 
     public List<Oferta> buscarPorIds(Collection<Long> ofertaIds) {
-        return jdbcTemplate.query(CONSULTA + "WHERE o.id = ANY (?)", this::leerOferta,
-                (Object) ofertaIds.toArray(Long[]::new));
+        if (ofertaIds == null || ofertaIds.isEmpty()) {
+            return List.of();
+        }
+        List<Oferta> resultado = new ArrayList<>();
+        ofertas.find(Filters.in("_id", ofertaIds))
+                .forEach(doc -> resultado.add(leerOferta(doc)));
+        return resultado;
     }
 
     public List<Long> idsDelNegocio(long negocioId) {
-        return jdbcTemplate.queryForList("SELECT id FROM oferta WHERE negocio_id = ?", Long.class, negocioId);
+        List<Long> ids = new ArrayList<>();
+        ofertas.find(Filters.eq("negocioId", negocioId))
+                .projection(Projections.include("_id"))
+                .forEach(doc -> ids.add(doc.getLong("_id")));
+        return ids;
     }
 
     public long crear(long negocioId, ReglasDeOferta.OfertaValidada datos) {
-        Long ofertaId = jdbcTemplate.queryForObject("""
-                INSERT INTO oferta (
-                    negocio_id, titulo, descripcion, categoria, tipo_turno, dia, fecha,
-                    desde, hasta, pago_por_dia, forma_de_pago
-                )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                RETURNING id
-                """, Long.class,
-                negocioId,
-                datos.titulo(),
-                datos.descripcion(),
-                datos.categoria(),
-                datos.turno().tipo(),
-                datos.turno().dia(),
-                datos.turno().fecha(),
-                datos.turno().desde(),
-                datos.turno().hasta(),
-                datos.pagoPorDia(),
-                datos.formaDePago());
-        for (int posicion = 0; posicion < datos.habilidades().size(); posicion++) {
-            jdbcTemplate.update("""
-                    INSERT INTO oferta_habilidad (oferta_id, habilidad, orden)
-                    VALUES (?, ?, ?)
-                    """, ofertaId, datos.habilidades().get(posicion), posicion + 1);
-        }
-        for (int posicion = 0; posicion < datos.tareas().size(); posicion++) {
-            jdbcTemplate.update("""
-                    INSERT INTO oferta_tarea (oferta_id, orden, descripcion)
-                    VALUES (?, ?, ?)
-                    """, ofertaId, posicion + 1, datos.tareas().get(posicion));
-        }
+        long ofertaId = siguienteId();
+        Document doc = new Document()
+                .append("_id", ofertaId)
+                .append("negocioId", negocioId)
+                .append("titulo", datos.titulo())
+                .append("descripcion", datos.descripcion())
+                .append("categoria", datos.categoria())
+                .append("turno", DocumentosDeTurno.aDocumento(datos.turno()))
+                .append("pagoPorDia", new Decimal128(datos.pagoPorDia()))
+                .append("formaDePago", datos.formaDePago())
+                .append("estado", Oferta.PUBLICADA)
+                .append("publicadaEn", Date.from(Instant.now()))
+                .append("habilidades", datos.habilidades())
+                .append("tareas", datos.tareas());
+        ofertas.insertOne(doc);
         return ofertaId;
     }
 
     public List<Oferta> listarDelNegocio(long negocioId, int pagina, int tamano) {
-        return jdbcTemplate.query(CONSULTA + """
-                WHERE o.negocio_id = ?
-                ORDER BY o.publicada_en DESC, o.id DESC
-                LIMIT ? OFFSET ?
-                """, this::leerOferta, negocioId, tamano, (long) pagina * tamano);
+        List<Oferta> resultado = new ArrayList<>();
+        ofertas.find(Filters.eq("negocioId", negocioId))
+                .sort(Sorts.orderBy(Sorts.descending("publicadaEn"), Sorts.descending("_id")))
+                .skip(pagina * tamano)
+                .limit(tamano)
+                .forEach(doc -> resultado.add(leerOferta(doc)));
+        return resultado;
     }
 
     public int contarDelNegocio(long negocioId) {
-        return jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM oferta WHERE negocio_id = ?", Integer.class, negocioId);
+        return Math.toIntExact(ofertas.countDocuments(Filters.eq("negocioId", negocioId)));
     }
 
     public void actualizarFoto(long ofertaId, String fotoUrl) {
-        jdbcTemplate.update("UPDATE oferta SET foto_url = ? WHERE id = ?", fotoUrl, ofertaId);
-    }
-
-    /** Hace esperar a cualquier otra petición que quiera cambiar esta oferta. */
-    public void bloquear(long ofertaId) {
-        jdbcTemplate.queryForList("SELECT id FROM oferta WHERE id = ? FOR UPDATE", ofertaId);
+        if (fotoUrl == null) {
+            ofertas.updateOne(Filters.eq("_id", ofertaId), Updates.unset("fotoUrl"));
+        } else {
+            ofertas.updateOne(Filters.eq("_id", ofertaId), Updates.set("fotoUrl", fotoUrl));
+        }
     }
 
     public void cambiarEstado(long ofertaId, String estado) {
-        jdbcTemplate.update("UPDATE oferta SET estado = ? WHERE id = ?", estado, ofertaId);
+        String esperado = Oferta.CERRADA.equals(estado) ? Oferta.PUBLICADA : Oferta.CERRADA;
+        ofertas.updateOne(
+                Filters.and(Filters.eq("_id", ofertaId), Filters.eq("estado", esperado)),
+                Updates.set("estado", estado));
     }
 
-    private Oferta leerOferta(ResultSet fila, int numero) throws SQLException {
-        Turno turno = new Turno(
-                fila.getString("tipo_turno"),
-                fila.getString("dia"),
-                fila.getObject("fecha", LocalDate.class),
-                fila.getObject("desde", LocalTime.class),
-                fila.getObject("hasta", LocalTime.class));
-        BigDecimal pagoPorDia = fila.getBigDecimal("pago_por_dia");
+    private long siguienteId() {
+        Document contador = contadores.findOneAndUpdate(
+                Filters.eq("_id", CONTADOR_OFERTA),
+                Updates.inc("valor", 1L),
+                new FindOneAndUpdateOptions()
+                        .upsert(true)
+                        .returnDocument(ReturnDocument.AFTER));
+        if (contador == null || contador.getLong("valor") == null) {
+            throw new IllegalStateException("No se pudo generar el id de la oferta.");
+        }
+        return contador.getLong("valor");
+    }
+
+    private Oferta leerOferta(Document doc) {
+        Turno turno = DocumentosDeTurno.desdeDocumento(doc.get("turno", Document.class));
+        BigDecimal pagoPorDia = doc.get("pagoPorDia", Decimal128.class).bigDecimalValue();
         return new Oferta(
-                fila.getLong("id"),
-                fila.getString("estado"),
-                fila.getLong("negocio_id"),
+                doc.getLong("_id"),
+                doc.getString("estado"),
+                doc.getLong("negocioId"),
                 null,
                 null,
-                fila.getString("titulo"),
-                fila.getString("descripcion"),
-                leerLista(fila, "tareas"),
-                fila.getString("categoria"),
-                leerLista(fila, "habilidades"),
+                doc.getString("titulo"),
+                doc.getString("descripcion"),
+                doc.getList("tareas", String.class, List.of()),
+                doc.getString("categoria"),
+                doc.getList("habilidades", String.class, List.of()),
                 turno,
                 pagoPorDia,
                 turno.esDeUnSoloDia() ? null : pagoPorDia.multiply(SEMANAS_DEL_MES),
-                fila.getString("forma_de_pago"),
-                fila.getString("foto_url"),
-                fila.getObject("publicada_en", OffsetDateTime.class).toInstant());
-    }
-
-    private static List<String> leerLista(ResultSet fila, String columna) throws SQLException {
-        return List.of((String[]) fila.getArray(columna).getArray());
+                doc.getString("formaDePago"),
+                doc.getString("fotoUrl"),
+                doc.getDate("publicadaEn").toInstant());
     }
 }

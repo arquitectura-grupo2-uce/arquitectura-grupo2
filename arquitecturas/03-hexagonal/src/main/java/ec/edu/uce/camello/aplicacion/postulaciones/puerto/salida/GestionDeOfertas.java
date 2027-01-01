@@ -10,8 +10,6 @@ public interface GestionDeOfertas {
 
     Oferta buscarOferta(long ofertaId);
 
-    Oferta buscarOfertaParaCambiar(long ofertaId);
-
     Map<Long, Oferta> buscarOfertas(Collection<Long> ofertaIds);
 
     List<Long> idsDelNegocio(long negocioId);

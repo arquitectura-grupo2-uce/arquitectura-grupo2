@@ -1,6 +1,7 @@
 package ec.edu.uce.camello.cuentas;
 
 import java.time.LocalTime;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -62,17 +63,20 @@ public class ConsultaDeCuentasRepositorio {
                 fila.getString("barrio")), negocioId).stream().findFirst();
     }
 
-    public Map<Long, DatosDelLocal> consultarLocales() {
+    public Map<Long, DatosDelLocal> buscarLocales(Collection<Long> negocioIds) {
+        if (negocioIds == null || negocioIds.isEmpty()) {
+            return Map.of();
+        }
         Map<Long, DatosDelLocal> locales = new HashMap<>();
         jdbcTemplate.query("""
                 SELECT cuenta_id, nombre, barrio
                 FROM negocio
-                WHERE nombre IS NOT NULL
+                WHERE cuenta_id = ANY (?) AND nombre IS NOT NULL
                 """, fila -> {
             locales.put(fila.getLong("cuenta_id"), new DatosDelLocal(
                     fila.getString("nombre"),
                     fila.getString("barrio")));
-        });
+        }, (Object) negocioIds.stream().distinct().toArray(Long[]::new));
         return locales;
     }
 

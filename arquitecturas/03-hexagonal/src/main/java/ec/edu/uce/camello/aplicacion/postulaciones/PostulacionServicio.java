@@ -59,7 +59,7 @@ public class PostulacionServicio implements Postular, ConsultarPostulaciones, De
     @Override
     public PostulacionEnviada postular(long estudianteId, long ofertaId) {
         return transacciones.ejecutar(() -> {
-            Oferta oferta = ofertas.buscarOfertaParaCambiar(ofertaId);
+            Oferta oferta = ofertas.buscarOferta(ofertaId);
             Recomendacion recomendacion = recomendaciones.ver(estudianteId, ofertaId);
             if (postulaciones.yaPostulo(ofertaId, estudianteId)) {
                 throw new ErrorDeNegocio(CodigoDeError.YA_POSTULASTE, "Ya postulaste a este trabajo.");
@@ -100,7 +100,7 @@ public class PostulacionServicio implements Postular, ConsultarPostulaciones, De
     public PostulacionRecibida decidir(long empleadorId, long postulacionId, EstadoDePostulacion decision) {
         return transacciones.ejecutar(() -> {
             long ofertaId = exigirPostulacion(postulacionId).ofertaId();
-            Oferta oferta = ofertas.buscarOfertaParaCambiar(ofertaId);
+            Oferta oferta = ofertas.buscarOferta(ofertaId);
             exigirQueSeaSuya(oferta, empleadorId);
 
             Postulacion postulacion = exigirPostulacion(postulacionId);
