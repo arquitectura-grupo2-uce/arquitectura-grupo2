@@ -1,0 +1,41 @@
+spring:
+  application:
+    name: camello-cuentas
+  config:
+    import: optional:file:.env[.properties]
+  datasource:
+    url: jdbc:postgresql://${BD_HOST:localhost}:${BD_PUERTO}/${BD_NOMBRE:cuentas}
+    username: ${BD_USUARIO:cuentas}
+    password: ${BD_CLAVE:cuentas}
+  flyway:
+    enabled: true
+  jackson:
+    deserialization:
+      # Sin esto, una nota de 4.7 se guardaría como 4 sin avisar.
+      accept-float-as-int: false
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+
+server:
+  port: ${PUERTO:8085}
+  servlet:
+    context-path: /v1
+
+camello:
+  cuentas:
+    # Secreto obligatorio para firmar los tokens y calcular las huellas de códigos y renovaciones.
+    # Sin CUENTAS_SECRETO la aplicación no arranca, para no usar una clave conocida.
+    secreto: ${CUENTAS_SECRETO}
+    directorio-fotos: ${CUENTAS_DIRECTORIO_FOTOS:fotos}
+  correo:
+    # Bandeja de prueba local: aquí se escriben los correos que enviaría la aplicación.
+    archivo: ${CORREO_LOCAL_ARCHIVO:correo-local/bandeja.log}
+  web:
+    origenes: ${ORIGENES_WEB:http://localhost:5173,http://127.0.0.1:5173}
+  servicios:
+    postulaciones:
+      url: ${POSTULACIONES_URL:http://localhost:8088}
+    tiempo-conexion-ms: ${SERVICIOS_TIEMPO_CONEXION_MS:1500}
+    tiempo-lectura-ms: ${SERVICIOS_TIEMPO_LECTURA_MS:3000}
