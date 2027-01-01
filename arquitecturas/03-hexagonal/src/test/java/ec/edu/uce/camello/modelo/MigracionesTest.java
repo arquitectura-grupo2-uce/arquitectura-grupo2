@@ -2,53 +2,126 @@ package ec.edu.uce.camello.modelo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
 import javax.sql.DataSource;
 
+import org.bson.Document;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+
+import com.mongodb.client.MongoDatabase;
+
+import ec.edu.uce.camello.configuracion.ConfiguracionDeMongo;
 
 @SpringBootTest
+@ActiveProfiles("test")
 class MigracionesTest {
 
     @Autowired
-    private Flyway flyway;
+    private Flyway flywayCuentas;
+
+    @Autowired
+    @Qualifier("flywayPostulaciones")
+    private Flyway flywayPostulaciones;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
     @Autowired
-    private DataSource dataSource;
+    @Qualifier("jdbcPostulaciones")
+    private JdbcTemplate jdbcPostulaciones;
+
+    @Autowired
+    private DataSource cuentasDataSource;
+
+    @Autowired
+    @Qualifier("mongoOfertas")
+    private MongoDatabase mongoOfertas;
+
+    @Autowired
+    @Qualifier("mongoEmparejamiento")
+    private MongoDatabase mongoEmparejamiento;
 
     @Test
     void todasLasMigracionesEstanAplicadasYSinPendientes() {
-        assertThat(flyway.info().applied().length).isGreaterThanOrEqualTo(7);
-        assertThat(flyway.info().pending()).isEmpty();
+        assertThat(flywayCuentas.info().applied().length).isGreaterThanOrEqualTo(4);
+        assertThat(flywayCuentas.info().pending()).isEmpty();
+        assertThat(flywayPostulaciones.info().applied().length).isGreaterThanOrEqualTo(2);
+        assertThat(flywayPostulaciones.info().pending()).isEmpty();
 
-        List<Boolean> exitosas = jdbcTemplate.queryForList(
+        List<Boolean> exitosasCuentas = jdbcTemplate.queryForList(
                 "SELECT success FROM flyway_schema_history WHERE installed_rank IS NOT NULL", Boolean.class);
-        assertThat(exitosas).hasSizeGreaterThanOrEqualTo(7).containsOnly(true);
+        assertThat(exitosasCuentas).hasSizeGreaterThanOrEqualTo(4).containsOnly(true);
+
+        List<Boolean> exitosasPostulaciones = jdbcPostulaciones.queryForList(
+                "SELECT success FROM flyway_schema_history WHERE installed_rank IS NOT NULL", Boolean.class);
+        assertThat(exitosasPostulaciones).hasSizeGreaterThanOrEqualTo(2).containsOnly(true);
     }
 
     @Test
-    void creaLasTablasDelModelo() {
-        List<String> tablas = jdbcTemplate.queryForList("""
+    void creaLasTablasEnCadaBasePostgreSqlYDejaMongoListo() {
+        List<String> tablasCuentas = jdbcTemplate.queryForList("""
                 SELECT table_name
                 FROM information_schema.tables
                 WHERE table_schema = current_schema() AND table_type = 'BASE TABLE'
                 """, String.class);
 
-        assertThat(tablas).contains(
+        assertThat(tablasCuentas).contains(
                 "cuenta", "estudiante", "clase", "estudiante_habilidad", "eleccion", "negocio",
-                "negocio_rasgo", "codigo_ingreso", "sesion", "oferta", "oferta_habilidad",
-                "oferta_tarea", "postulacion", "trabajo", "calificacion", "calificacion_etiqueta",
-                "oferta_guardada", "bloque_ocupado", "experiencia", "gusto", "categoria",
-                "tipo_negocio", "barrio", "carrera", "habilidad", "carrera_habilidad");
+                "negocio_rasgo", "gusto", "categoria", "tipo_negocio", "barrio", "carrera",
+                "habilidad", "carrera_habilidad");
+        assertThat(tablasCuentas).doesNotContain(
+                "codigo_ingreso", "sesion", "oferta", "oferta_habilidad", "oferta_tarea",
+                "postulacion", "trabajo", "calificacion", "calificacion_etiqueta",
+                "oferta_guardada", "bloque_ocupado", "experiencia");
+
+        List<String> tablasPostulaciones = jdbcPostulaciones.queryForList("""
+                SELECT table_name
+                FROM information_schema.tables
+                WHERE table_schema = current_schema() AND table_type = 'BASE TABLE'
+                """, String.class);
+
+        assertThat(tablasPostulaciones).contains(
+                "postulacion", "trabajo", "calificacion", "calificacion_etiqueta",
+                "horario_aceptado", "evento_saliente");
+
+        List<String> coleccionesOfertas = new ArrayList<>();
+        mongoOfertas.listCollectionNames().into(coleccionesOfertas);
+        assertThat(coleccionesOfertas).contains("oferta", "contador");
+
+        List<String> indicesOferta = new ArrayList<>();
+        mongoOfertas.getCollection("oferta").listIndexes()
+                .map(doc -> doc.getString("name"))
+                .into(indicesOferta);
+        assertThat(indicesOferta).contains("ix_oferta_negocio", "ix_oferta_estado_publicada");
+
+        List<String> coleccionesEmparejamiento = new ArrayList<>();
+        mongoEmparejamiento.listCollectionNames().into(coleccionesEmparejamiento);
+        assertThat(coleccionesEmparejamiento).contains("estudiante");
+
+        List<String> indicesEstudiante = new ArrayList<>();
+        mongoEmparejamiento.getCollection("estudiante").listIndexes()
+                .map(doc -> doc.getString("name"))
+                .into(indicesEstudiante);
+        assertThat(indicesEstudiante).contains("ix_estudiante_bloques_trabajo");
+    }
+
+    @Test
+    void aplicarEstructuraDeMongoDosVecesNoFalla() {
+        ConfiguracionDeMongo.aplicarEsquema(mongoOfertas, "db/mongo/ofertas.json");
+        ConfiguracionDeMongo.aplicarEsquema(mongoEmparejamiento, "db/mongo/emparejamiento.json");
+
+        Document info = mongoOfertas.runCommand(new Document("listCollections", 1)
+                .append("filter", new Document("name", "oferta")));
+        assertThat(info.get("cursor", Document.class)).isNotNull();
     }
 
     @Test
@@ -66,15 +139,16 @@ class MigracionesTest {
 
     @Test
     void actualizaUnaBaseConDatosSinBorrarlos() {
-        String esquema = "migracion_v7_" + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
-        JdbcTemplate vieja = new JdbcTemplate(dataSource);
+        String esquema = "migracion_v4_" + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+        JdbcTemplate vieja = new JdbcTemplate(cuentasDataSource);
         try {
             Flyway.configure()
-                    .dataSource(dataSource)
+                    .dataSource(cuentasDataSource)
+                    .locations("classpath:db/cuentas")
                     .schemas(esquema)
                     .defaultSchema(esquema)
                     .createSchemas(true)
-                    .target("6")
+                    .target("3")
                     .load()
                     .migrate();
 
@@ -89,10 +163,11 @@ class MigracionesTest {
                     + "('Santa Clara', -0.2009742, -78.4972326, 0.79, 4)");
 
             Flyway.configure()
-                    .dataSource(dataSource)
+                    .dataSource(cuentasDataSource)
+                    .locations("classpath:db/cuentas")
                     .schemas(esquema)
                     .defaultSchema(esquema)
-                    .target("7")
+                    .target("4")
                     .load()
                     .migrate();
 

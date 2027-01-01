@@ -3,19 +3,55 @@ package ec.edu.uce.camello.modelo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.Date;
+import java.util.List;
+
+import org.bson.Document;
+import org.bson.types.Decimal128;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.test.context.ActiveProfiles;
+
+import com.mongodb.MongoWriteException;
+import com.mongodb.client.MongoDatabase;
+
+import ec.edu.uce.pruebas.ApoyoDePruebas;
 
 @SpringBootTest
-@Transactional
+@ActiveProfiles("test")
 class RestriccionesTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    @Qualifier("jdbcPostulaciones")
+    private JdbcTemplate jdbcPostulaciones;
+
+    @Autowired
+    @Qualifier("mongoOfertas")
+    private MongoDatabase mongoOfertas;
+
+    @Autowired
+    @Qualifier("mongoEmparejamiento")
+    private MongoDatabase mongoEmparejamiento;
+
+    @Autowired
+    private StringRedisTemplate redis;
+
+    @BeforeEach
+    void limpiar() {
+        ApoyoDePruebas.limpiar(
+                jdbcTemplate, jdbcPostulaciones, mongoOfertas, mongoEmparejamiento, redis);
+    }
 
     @Test
     void rechazaUnaCuentaConRolDesconocido() {
@@ -30,26 +66,6 @@ class RestriccionesTest {
         assertThatThrownBy(() -> crearCuenta("ESTUDIANTE", "Repetida@UCE.edu.ec"))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("uq_cuenta_correo");
-    }
-
-    @Test
-    void permiteElMismoHashDeCodigoEnDosCuentas() {
-        long primera = crearCuenta("ESTUDIANTE", "codigo1@uce.edu.ec");
-        long segunda = crearCuenta("EMPLEADOR", "codigo2@ejemplo.ec");
-        String hash = "hash-de-un-codigo-de-4-numeros";
-
-        jdbcTemplate.update("""
-                INSERT INTO codigo_ingreso (cuenta_id, codigo_hash, vence_en)
-                VALUES (?, ?, now() + interval '10 minutes')
-                """, primera, hash);
-        jdbcTemplate.update("""
-                INSERT INTO codigo_ingreso (cuenta_id, codigo_hash, vence_en)
-                VALUES (?, ?, now() + interval '10 minutes')
-                """, segunda, hash);
-
-        assertThat(jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM codigo_ingreso WHERE codigo_hash = ?", Integer.class, hash))
-                .isEqualTo(2);
     }
 
     @Test
@@ -128,27 +144,23 @@ class RestriccionesTest {
     void permiteHabilidadesQueNoEstanEnElCatalogoDeCarreras() {
         long estudianteId = crearEstudiante("habilidad@uce.edu.ec");
         long negocioId = crearNegocio("habilidad@ejemplo.ec");
-        long ofertaId = crearOferta(negocioId);
 
         jdbcTemplate.update("""
                 INSERT INTO estudiante_habilidad (estudiante_id, habilidad, orden)
                 VALUES (?, 'Inventario', 1)
                 """, estudianteId);
         jdbcTemplate.update("""
-                INSERT INTO oferta_habilidad (oferta_id, habilidad, orden)
-                VALUES (?, 'Inventario', 1)
-                """, ofertaId);
-        jdbcTemplate.update("""
                 INSERT INTO negocio_rasgo (negocio_id, tipo, valor)
                 VALUES (?, 'BUSCA_AYUDA', 'Inventario')
                 """, negocioId);
+        Document oferta = ofertaMongoValida(1L, negocioId)
+                .append("habilidades", List.of("Inventario"));
+        mongoOfertas.getCollection("oferta").insertOne(oferta);
 
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM estudiante_habilidad WHERE estudiante_id = ?", Integer.class, estudianteId))
                 .isEqualTo(1);
-        assertThat(jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM oferta_habilidad WHERE oferta_id = ?", Integer.class, ofertaId))
-                .isEqualTo(1);
+        assertThat(mongoOfertas.getCollection("oferta").countDocuments()).isEqualTo(1L);
     }
 
     @Test
@@ -174,75 +186,86 @@ class RestriccionesTest {
     }
 
     @Test
-    void rechazaUnaOfertaDeUnDiaConDiaDeLaSemana() {
-        long negocioId = crearNegocio("turno@ejemplo.ec");
-        assertThatThrownBy(() -> jdbcTemplate.update("""
-                INSERT INTO oferta (
-                    negocio_id, titulo, descripcion, categoria, tipo_turno, dia, fecha,
-                    desde, hasta, pago_por_dia, forma_de_pago
-                )
-                VALUES (?, 'Soporte tecnico', 'Atender el mostrador de la libreria.',
-                        'SOPORTE_TECNICO', 'UNICO', 'LUNES', NULL,
-                        '09:00', '11:00', 15, 'EFECTIVO')
-                """, negocioId))
-                .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("ck_oferta_turno");
+    void validadorDeMongoRechazaOfertaDeUnDiaConDiaDeLaSemana() {
+        Document invalida = ofertaMongoValida(1L, 10L)
+                .append("turno", new Document("tipo", "UNICO")
+                        .append("dia", "LUNES")
+                        .append("desde", "09:00")
+                        .append("hasta", "11:00"));
+
+        assertThatThrownBy(() -> mongoOfertas.getCollection("oferta").insertOne(invalida))
+                .isInstanceOf(MongoWriteException.class);
     }
 
     @Test
-    void rechazaUnaOfertaConPagoFueraDeRango() {
-        long negocioId = crearNegocio("pago@ejemplo.ec");
-        assertThatThrownBy(() -> jdbcTemplate.update("""
-                INSERT INTO oferta (
-                    negocio_id, titulo, descripcion, categoria, tipo_turno, dia,
-                    desde, hasta, pago_por_dia, forma_de_pago
-                )
-                VALUES (?, 'Soporte tecnico', 'Atender el mostrador de la libreria.',
-                        'SOPORTE_TECNICO', 'SEMANAL', 'LUNES',
-                        '09:00', '11:00', 501, 'EFECTIVO')
-                """, negocioId))
-                .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("ck_oferta_pago");
+    void validadorDeMongoRechazaOfertaConPagoFueraDeRangoOTituloCortoOHoraInvertidaOCampoNulo() {
+        Document pagoAlto = ofertaMongoValida(1L, 10L)
+                .append("pagoPorDia", new Decimal128(new BigDecimal("501")));
+        assertThatThrownBy(() -> mongoOfertas.getCollection("oferta").insertOne(pagoAlto))
+                .isInstanceOf(MongoWriteException.class);
+
+        Document tituloCorto = ofertaMongoValida(2L, 10L)
+                .append("titulo", "   abc  ");
+        assertThatThrownBy(() -> mongoOfertas.getCollection("oferta").insertOne(tituloCorto))
+                .isInstanceOf(MongoWriteException.class);
+
+        Document rangoInvertido = ofertaMongoValida(3L, 10L)
+                .append("turno", new Document("tipo", "SEMANAL")
+                        .append("dia", "LUNES")
+                        .append("desde", "14:00")
+                        .append("hasta", "10:00"));
+        assertThatThrownBy(() -> mongoOfertas.getCollection("oferta").insertOne(rangoInvertido))
+                .isInstanceOf(MongoWriteException.class);
+
+        Document conFotoNull = ofertaMongoValida(4L, 10L)
+                .append("fotoUrl", null);
+        assertThatThrownBy(() -> mongoOfertas.getCollection("oferta").insertOne(conFotoNull))
+                .isInstanceOf(MongoWriteException.class);
+    }
+
+    @Test
+    void validadorDeMongoRechazaExperienciaInvalidaEnEmparejamiento() {
+        Document categoriaMala = new Document("_id", 1L)
+                .append("experiencia", new Document("INVENTADA", 1));
+        assertThatThrownBy(() -> mongoEmparejamiento.getCollection("estudiante").insertOne(categoriaMala))
+                .isInstanceOf(MongoWriteException.class);
+
+        Document cantidadNegativa = new Document("_id", 2L)
+                .append("experiencia", new Document("DATOS", -1));
+        assertThatThrownBy(() -> mongoEmparejamiento.getCollection("estudiante").insertOne(cantidadNegativa))
+                .isInstanceOf(MongoWriteException.class);
     }
 
     @Test
     void rechazaDosPostulacionesDelMismoEstudianteALaMismaOferta() {
-        long ofertaId = crearOferta(crearNegocio("postulacion@ejemplo.ec"));
-        long estudianteId = crearEstudiante("postulacion@uce.edu.ec");
+        crearPostulacion(100L, 10L);
 
-        crearPostulacion(ofertaId, estudianteId);
-
-        assertThatThrownBy(() -> crearPostulacion(ofertaId, estudianteId))
+        assertThatThrownBy(() -> crearPostulacion(100L, 10L))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("uq_postulacion_oferta_estudiante");
     }
 
     @Test
     void rechazaUnaAfinidadQueNoSumaSuTotal() {
-        long ofertaId = crearOferta(crearNegocio("afinidad@ejemplo.ec"));
-        long estudianteId = crearEstudiante("afinidad@uce.edu.ec");
-
-        assertThatThrownBy(() -> jdbcTemplate.update("""
+        assertThatThrownBy(() -> jdbcPostulaciones.update("""
                 INSERT INTO postulacion (
                     oferta_id, estudiante_id, afinidad_total, afinidad_habilidades,
                     afinidad_experiencia, afinidad_cercania, afinidad_gustos
                 )
-                VALUES (?, ?, 80, 40, 12, 19, 10)
-                """, ofertaId, estudianteId))
+                VALUES (100, 10, 80, 40, 12, 19, 10)
+                """))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_postulacion_afinidad_suma");
     }
 
     @Test
     void rechazaDosPostulacionesAceptadasEnLaMismaOferta() {
-        long negocioId = crearNegocio("aceptadas@ejemplo.ec");
-        long ofertaId = crearOferta(negocioId);
-        long primera = crearPostulacion(ofertaId, crearEstudiante("primera@uce.edu.ec"));
-        long segunda = crearPostulacion(ofertaId, crearEstudiante("segunda@uce.edu.ec"));
+        long primera = crearPostulacion(100L, 10L);
+        long segunda = crearPostulacion(100L, 11L);
 
-        jdbcTemplate.update("UPDATE postulacion SET estado = 'ACEPTADA' WHERE id = ?", primera);
+        jdbcPostulaciones.update("UPDATE postulacion SET estado = 'ACEPTADA' WHERE id = ?", primera);
 
-        assertThatThrownBy(() -> jdbcTemplate.update(
+        assertThatThrownBy(() -> jdbcPostulaciones.update(
                 "UPDATE postulacion SET estado = 'ACEPTADA' WHERE id = ?", segunda))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("uq_postulacion_aceptada_por_oferta");
@@ -250,11 +273,10 @@ class RestriccionesTest {
 
     @Test
     void rechazaUnTrabajoTerminadoSinFechas() {
-        long ofertaId = crearOferta(crearNegocio("trabajo@ejemplo.ec"));
-        long postulacionId = crearPostulacion(ofertaId, crearEstudiante("trabajo@uce.edu.ec"));
+        long postulacionId = crearPostulacion(100L, 10L);
         long trabajoId = crearTrabajo(postulacionId);
 
-        assertThatThrownBy(() -> jdbcTemplate.update(
+        assertThatThrownBy(() -> jdbcPostulaciones.update(
                 "UPDATE trabajo SET estado = 'TERMINADO' WHERE id = ?", trabajoId))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_trabajo_fechas");
@@ -262,8 +284,7 @@ class RestriccionesTest {
 
     @Test
     void rechazaDosCalificacionesDelMismoAutorYPeriodo() {
-        long ofertaId = crearOferta(crearNegocio("calificacion@ejemplo.ec"));
-        long postulacionId = crearPostulacion(ofertaId, crearEstudiante("calificacion@uce.edu.ec"));
+        long postulacionId = crearPostulacion(100L, 10L);
         long trabajoId = crearTrabajo(postulacionId);
 
         crearCalificacion(trabajoId, "ESTUDIANTE", "2027-01");
@@ -275,8 +296,7 @@ class RestriccionesTest {
 
     @Test
     void rechazaUnPeriodoDeCalificacionInvalido() {
-        long ofertaId = crearOferta(crearNegocio("periodo@ejemplo.ec"));
-        long postulacionId = crearPostulacion(ofertaId, crearEstudiante("periodo@uce.edu.ec"));
+        long postulacionId = crearPostulacion(100L, 10L);
         long trabajoId = crearTrabajo(postulacionId);
 
         assertThatThrownBy(() -> crearCalificacion(trabajoId, "ESTUDIANTE", "2027-13"))
@@ -286,17 +306,14 @@ class RestriccionesTest {
 
     @Test
     void permiteUnRecorridoValidoHastaLaCalificacion() {
-        long negocioId = crearNegocio("valido@ejemplo.ec");
-        long ofertaId = crearOferta(negocioId);
-        long estudianteId = crearEstudiante("valido@uce.edu.ec");
-        long postulacionId = crearPostulacion(ofertaId, estudianteId);
-        jdbcTemplate.update("UPDATE postulacion SET estado = 'ACEPTADA' WHERE id = ?", postulacionId);
+        long postulacionId = crearPostulacion(100L, 10L);
+        jdbcPostulaciones.update("UPDATE postulacion SET estado = 'ACEPTADA' WHERE id = ?", postulacionId);
         long trabajoId = crearTrabajo(postulacionId);
 
         long calificacionId = crearCalificacion(trabajoId, "ESTUDIANTE", "2027-01");
 
         assertThat(calificacionId).isPositive();
-        assertThat(jdbcTemplate.queryForObject(
+        assertThat(jdbcPostulaciones.queryForObject(
                 "SELECT afinidad_total FROM postulacion WHERE id = ?", Integer.class, postulacionId))
                 .isEqualTo(81);
     }
@@ -321,21 +338,26 @@ class RestriccionesTest {
         return cuentaId;
     }
 
-    private long crearOferta(long negocioId) {
-        return jdbcTemplate.queryForObject("""
-                INSERT INTO oferta (
-                    negocio_id, titulo, descripcion, categoria, tipo_turno, dia,
-                    desde, hasta, pago_por_dia, forma_de_pago
-                )
-                VALUES (?, 'Soporte tecnico', 'Atender el mostrador de la libreria.',
-                        'SOPORTE_TECNICO', 'SEMANAL', 'LUNES',
-                        '09:00', '11:00', 15, 'EFECTIVO')
-                RETURNING id
-                """, Long.class, negocioId);
+    private static Document ofertaMongoValida(long id, long negocioId) {
+        return new Document("_id", id)
+                .append("negocioId", negocioId)
+                .append("titulo", "Soporte tecnico")
+                .append("descripcion", "Atender el mostrador de la libreria.")
+                .append("categoria", "SOPORTE_TECNICO")
+                .append("turno", new Document("tipo", "SEMANAL")
+                        .append("dia", "LUNES")
+                        .append("desde", "09:00")
+                        .append("hasta", "11:00"))
+                .append("pagoPorDia", new Decimal128(new BigDecimal("15")))
+                .append("formaDePago", "EFECTIVO")
+                .append("estado", "PUBLICADA")
+                .append("publicadaEn", Date.from(Instant.now()))
+                .append("habilidades", List.of())
+                .append("tareas", List.of());
     }
 
     private long crearPostulacion(long ofertaId, long estudianteId) {
-        return jdbcTemplate.queryForObject("""
+        return jdbcPostulaciones.queryForObject("""
                 INSERT INTO postulacion (
                     oferta_id, estudiante_id, afinidad_total, afinidad_habilidades,
                     afinidad_experiencia, afinidad_cercania, afinidad_gustos
@@ -346,7 +368,7 @@ class RestriccionesTest {
     }
 
     private long crearTrabajo(long postulacionId) {
-        return jdbcTemplate.queryForObject("""
+        return jdbcPostulaciones.queryForObject("""
                 INSERT INTO trabajo (postulacion_id)
                 VALUES (?)
                 RETURNING id
@@ -354,7 +376,7 @@ class RestriccionesTest {
     }
 
     private long crearCalificacion(long trabajoId, String autor, String periodo) {
-        return jdbcTemplate.queryForObject("""
+        return jdbcPostulaciones.queryForObject("""
                 INSERT INTO calificacion (trabajo_id, autor, periodo, nota)
                 VALUES (?, ?, ?, 5)
                 RETURNING id
