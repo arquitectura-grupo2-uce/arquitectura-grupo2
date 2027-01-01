@@ -1,0 +1,165 @@
+name: camello-microservicios
+
+# Falta Ofertas (CAM-55). Mientras no esté, el gateway responde 503 en sus rutas y lo demás sigue.
+
+x-base-de-datos: &base-de-datos
+  image: postgres:17-alpine
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+    interval: 5s
+    timeout: 3s
+    retries: 10
+
+x-rabbit: &rabbit
+  RABBIT_HOST: rabbitmq
+  RABBIT_PUERTO: 5672
+  RABBIT_USUARIO: ${RABBIT_USUARIO:-camello}
+  RABBIT_CLAVE: ${RABBIT_CLAVE:-camello}
+
+services:
+  bd-cuentas:
+    <<: *base-de-datos
+    environment:
+      POSTGRES_DB: ${BD_CUENTAS:-cuentas}
+      POSTGRES_USER: ${BD_USUARIO:-camello}
+      POSTGRES_PASSWORD: ${BD_CLAVE:-camello}
+    volumes:
+      - datos-cuentas:/var/lib/postgresql/data
+
+  bd-emparejamiento:
+    <<: *base-de-datos
+    environment:
+      POSTGRES_DB: ${BD_EMPAREJAMIENTO:-emparejamiento}
+      POSTGRES_USER: ${BD_USUARIO:-camello}
+      POSTGRES_PASSWORD: ${BD_CLAVE:-camello}
+    volumes:
+      - datos-emparejamiento:/var/lib/postgresql/data
+
+  bd-postulaciones:
+    <<: *base-de-datos
+    environment:
+      POSTGRES_DB: ${BD_POSTULACIONES:-postulaciones}
+      POSTGRES_USER: ${BD_USUARIO:-camello}
+      POSTGRES_PASSWORD: ${BD_CLAVE:-camello}
+    volumes:
+      - datos-postulaciones:/var/lib/postgresql/data
+
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBIT_USUARIO:-camello}
+      RABBITMQ_DEFAULT_PASS: ${RABBIT_CLAVE:-camello}
+    ports:
+      # Panel para ver las colas y los mensajes: http://localhost:15672
+      - "127.0.0.1:15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+
+  correo:
+    image: alpine:3.21
+    volumes:
+      - datos-correo:/correo-local
+    command: ["sh", "-c", "mkdir -p /correo-local && touch /correo-local/bandeja.log && tail -F /correo-local/bandeja.log"]
+
+  cuentas:
+    build: cuentas
+    environment:
+      PUERTO: 8085
+      BD_HOST: bd-cuentas
+      BD_PUERTO: 5432
+      BD_NOMBRE: ${BD_CUENTAS:-cuentas}
+      BD_USUARIO: ${BD_USUARIO:-camello}
+      BD_CLAVE: ${BD_CLAVE:-camello}
+      CUENTAS_SECRETO: ${CUENTAS_SECRETO:-cambia-este-secreto-de-al-menos-32-caracteres}
+      CUENTAS_DIRECTORIO_FOTOS: /app/fotos
+      CORREO_LOCAL_ARCHIVO: /app/correo-local/bandeja.log
+      POSTULACIONES_URL: http://postulaciones:8088
+    volumes:
+      - datos-fotos:/app/fotos
+      - datos-correo:/app/correo-local
+    depends_on:
+      bd-cuentas:
+        condition: service_healthy
+      correo:
+        condition: service_started
+    healthcheck: &salud
+      test: ["CMD-SHELL", "wget -qO- http://localhost:$${PUERTO}/v1/salud || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  emparejamiento:
+    build: emparejamiento
+    environment:
+      <<: *rabbit
+      PUERTO: 8087
+      BD_HOST: bd-emparejamiento
+      BD_PUERTO: 5432
+      BD_NOMBRE: ${BD_EMPAREJAMIENTO:-emparejamiento}
+      BD_USUARIO: ${BD_USUARIO:-camello}
+      BD_CLAVE: ${BD_CLAVE:-camello}
+      CUENTAS_SECRETO: ${CUENTAS_SECRETO:-cambia-este-secreto-de-al-menos-32-caracteres}
+      CUENTAS_URL: http://cuentas:8085
+      OFERTAS_URL: http://ofertas:8086
+    depends_on:
+      bd-emparejamiento:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck: *salud
+
+  postulaciones:
+    build: postulaciones
+    environment:
+      <<: *rabbit
+      PUERTO: 8088
+      BD_HOST: bd-postulaciones
+      BD_PUERTO: 5432
+      BD_NOMBRE: ${BD_POSTULACIONES:-postulaciones}
+      BD_USUARIO: ${BD_USUARIO:-camello}
+      BD_CLAVE: ${BD_CLAVE:-camello}
+      CUENTAS_SECRETO: ${CUENTAS_SECRETO:-cambia-este-secreto-de-al-menos-32-caracteres}
+      CUENTAS_URL: http://cuentas:8085
+      OFERTAS_URL: http://ofertas:8086
+      EMPAREJAMIENTO_URL: http://emparejamiento:8087
+    depends_on:
+      bd-postulaciones:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck: *salud
+
+  # El único servicio que se ve desde fuera. Los demás solo existen dentro de la red de contenedores.
+  gateway:
+    build: gateway
+    environment:
+      PUERTO: 8084
+      CUENTAS_URL: http://cuentas:8085
+      OFERTAS_URL: http://ofertas:8086
+      EMPAREJAMIENTO_URL: http://emparejamiento:8087
+      POSTULACIONES_URL: http://postulaciones:8088
+      ORIGENES_WEB: ${ORIGENES_WEB:-http://localhost:5173,http://127.0.0.1:5173}
+    ports:
+      - "127.0.0.1:${PUERTO_GATEWAY:-8084}:8084"
+    healthcheck: *salud
+
+  web:
+    build:
+      context: ../../web
+      args:
+        VITE_API_URL: http://localhost:${PUERTO_GATEWAY:-8084}/v1
+    ports:
+      - "127.0.0.1:${PUERTO_WEB:-5173}:80"
+    depends_on:
+      gateway:
+        condition: service_healthy
+
+volumes:
+  datos-cuentas:
+  datos-emparejamiento:
+  datos-postulaciones:
+  datos-fotos:
+  datos-correo:
