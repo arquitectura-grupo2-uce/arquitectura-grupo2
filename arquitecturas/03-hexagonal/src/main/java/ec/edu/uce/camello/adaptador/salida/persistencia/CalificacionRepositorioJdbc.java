@@ -8,6 +8,7 @@ import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
 
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -43,7 +44,7 @@ public class CalificacionRepositorioJdbc implements CalificacionRepositorio {
 
     private final JdbcTemplate jdbcTemplate;
 
-    public CalificacionRepositorioJdbc(JdbcTemplate jdbcTemplate) {
+    public CalificacionRepositorioJdbc(@Qualifier("jdbcPostulaciones") JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
     }
 

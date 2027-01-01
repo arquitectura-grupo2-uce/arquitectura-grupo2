@@ -8,6 +8,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -28,7 +29,7 @@ public class TrabajoRepositorioJdbc implements TrabajoRepositorio {
 
     private final JdbcTemplate jdbcTemplate;
 
-    public TrabajoRepositorioJdbc(JdbcTemplate jdbcTemplate) {
+    public TrabajoRepositorioJdbc(@Qualifier("jdbcPostulaciones") JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
     }
 

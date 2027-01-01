@@ -1,0 +1,28 @@
+spring:
+  data:
+    redis:
+      database: 1
+
+camello:
+  datos:
+    cuentas:
+      url: jdbc:postgresql://${POSTGRES_HOST:127.0.0.1}:${POSTGRES_PUERTO:5438}/cuentas_pruebas
+      hikari:
+        maximum-pool-size: 4
+        minimum-idle: 1
+    postulaciones:
+      url: jdbc:postgresql://${POSTGRES_HOST:127.0.0.1}:${POSTGRES_PUERTO:5438}/postulaciones_pruebas
+      hikari:
+        maximum-pool-size: 4
+        minimum-idle: 1
+    mongo:
+      ofertas:
+        base: ofertas_pruebas
+      emparejamiento:
+        base: emparejamiento_pruebas
+  bandeja:
+    reintento-ms: 600000
+  cuentas:
+    directorio-fotos: target/fotos-de-prueba
+  correo:
+    archivo: target/correo-de-prueba/bandeja.log

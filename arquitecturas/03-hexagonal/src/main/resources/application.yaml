@@ -3,18 +3,14 @@ spring:
     name: camello-hexagonal
   config:
     import: optional:file:.env[.properties]
-  datasource:
-    url: jdbc:postgresql://localhost:${BD_PUERTO}/${BD_NOMBRE}?currentSchema=hexagonal
-    username: ${BD_USUARIO}
-    password: ${BD_CLAVE}
-  flyway:
-    schemas: hexagonal
-    default-schema: hexagonal
-    create-schemas: true
-  jpa:
-    hibernate:
-      ddl-auto: validate
-    open-in-view: false
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PUERTO:6380}
+      password: ${REDIS_CLAVE}
+      database: ${REDIS_BD:0}
+      connect-timeout: 2s
+      timeout: 2s
   jackson:
     deserialization:
       # Sin esto, una nota de 4.7 se guardaría como 4 sin avisar.
@@ -30,6 +26,30 @@ server:
     context-path: /v1
 
 camello:
+  datos:
+    cuentas:
+      url: jdbc:postgresql://${POSTGRES_HOST:127.0.0.1}:${POSTGRES_PUERTO:5438}/${CUENTAS_BD_NOMBRE:cuentas}
+      username: ${CUENTAS_BD_USUARIO:cuentas}
+      password: ${CUENTAS_BD_CLAVE}
+    postulaciones:
+      url: jdbc:postgresql://${POSTGRES_HOST:127.0.0.1}:${POSTGRES_PUERTO:5438}/${POSTULACIONES_BD_NOMBRE:postulaciones}
+      username: ${POSTULACIONES_BD_USUARIO:postulaciones}
+      password: ${POSTULACIONES_BD_CLAVE}
+    mongo:
+      host: ${MONGO_HOST:127.0.0.1}
+      puerto: ${MONGO_PUERTO:27018}
+      ofertas:
+        base: ${OFERTAS_BD_NOMBRE:ofertas}
+        auth-base: ofertas
+        usuario: ${OFERTAS_BD_USUARIO:ofertas}
+        clave: ${OFERTAS_BD_CLAVE}
+      emparejamiento:
+        base: ${EMPAREJAMIENTO_BD_NOMBRE:emparejamiento}
+        auth-base: emparejamiento
+        usuario: ${EMPAREJAMIENTO_BD_USUARIO:emparejamiento}
+        clave: ${EMPAREJAMIENTO_BD_CLAVE}
+  bandeja:
+    reintento-ms: 5000
   cuentas:
     # Secreto obligatorio para firmar los tokens y calcular las huellas de códigos y renovaciones.
     # Sin CUENTAS_SECRETO la aplicación no arranca, para no usar una clave conocida.
