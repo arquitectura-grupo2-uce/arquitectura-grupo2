@@ -155,6 +155,26 @@ No se publican en el gateway; solo se llaman dentro de la red de contenedores.
 
 Los endpoints de Cuentas y Ofertas están pendientes de que Bruno implemente CAM-55: este es el contrato que consumen los clientes HTTP de Emparejamiento y Postulaciones y hay que confirmarlo con él antes de fusionar esa tarjeta.
 
+### Levantar todo con un comando (CAM-56)
+
+Necesitas Docker Desktop encendido. Desde esta carpeta:
+
+```powershell
+docker compose up -d --build --wait
+```
+
+| Qué | Dónde |
+| --- | --- |
+| Web | `http://localhost:5173` |
+| API, por el gateway | `http://localhost:8084/v1` |
+| Panel de RabbitMQ | `http://localhost:15672` (usuario y clave de `.env.example`) |
+
+Cada servicio tiene su propia base en su propio contenedor. Solo el gateway, la web y el panel de RabbitMQ se ven desde fuera. El código de ingreso sale con `docker compose logs correo`. Para apagar todo sin perder los datos, usa `docker compose down`.
+
+La tabla con las 29 operaciones y el servicio que atiende cada una está en el [README del gateway](gateway/README.md).
+
+**Pendiente hasta tener Ofertas (CAM-55):** agregar `ofertas` y su base a `compose.yaml`, y el trabajo del CI con las pruebas de aceptación contra el `8084`. Mientras tanto, las rutas de Ofertas responden `503`. Con lo que hay, pasan 10 de los 14 bloques de aceptación; los 4 que faltan necesitan Ofertas.
+
 ### Correr y probar en local
 
 - Cada servicio trae su `Dockerfile` (Java 21, jar ejecutable) y su `.env.example`. Las variables compartidas para el Compose de CAM-56 están en [.env.example](.env.example).
