@@ -28,12 +28,7 @@ import tools.jackson.databind.JsonNode;
 
 /** CAM-16: registro de cuentas, validación del correo institucional y envío de códigos. */
 @ExtendWith(SpringExtension.class)
-@SpringBootTest(
-        classes = {CamelloApplication.class, ConfiguracionDeCuentasDePrueba.class},
-        properties = {
-                "camello.cuentas.directorio-fotos=target/fotos-de-prueba",
-                "camello.correo.archivo=target/correo-de-prueba/bandeja.log"
-        })
+@SpringBootTest(classes = {CamelloApplication.class, ConfiguracionDeCuentasDePrueba.class})
 class CuentaControladorIntegracionTest extends IntegracionDeCuentasBase {
 
     @Test
@@ -84,19 +79,16 @@ class CuentaControladorIntegracionTest extends IntegracionDeCuentasBase {
                 .andExpect(content().bytes(FOTO_PNG));
 
         String codigo = leerUltimoCodigo(correo);
-        assertThat(jdbc.queryForObject(
-                "SELECT codigo_hash FROM codigo_ingreso WHERE cuenta_id = ?", String.class, id))
+        CodigoEnRedis guardado = codigoEnRedis(id);
+        assertThat(guardado).isNotNull();
+        assertThat(guardado.codigoHash())
                 .matches("[0-9a-f]{64}")
                 .isNotEqualTo(codigo);
-        assertThat(jdbc.queryForObject(
-                "SELECT count(*) FROM codigo_ingreso WHERE cuenta_id = ?", Integer.class, id)).isEqualTo(1);
-        assertThat(instante("SELECT creado_en FROM codigo_ingreso WHERE cuenta_id = ?", id))
-                .isEqualTo(INICIO);
-        assertThat(instante("SELECT vence_en FROM codigo_ingreso WHERE cuenta_id = ?", id))
-                .isEqualTo(INICIO.plus(Duration.ofMinutes(10)));
-        assertThat(jdbc.queryForObject(
-                "SELECT intentos_fallidos FROM codigo_ingreso WHERE cuenta_id = ?", Integer.class, id)).isZero();
-        assertThat(instante("SELECT usado_en FROM codigo_ingreso WHERE cuenta_id = ?", id)).isNull();
+        assertThat(guardado.creadoEn()).isEqualTo(INICIO);
+        assertThat(guardado.venceEn()).isEqualTo(INICIO.plus(Duration.ofMinutes(10)));
+        assertThat(guardado.intentosFallidos()).isZero();
+        assertThat(guardado.usadoEn()).isNull();
+        assertThat(redis.getExpire("codigo:" + id)).isGreaterThan(0L).isLessThanOrEqualTo(600L);
     }
 
     @Test
@@ -323,8 +315,7 @@ class CuentaControladorIntegracionTest extends IntegracionDeCuentasBase {
         assertThat(contarCuentas(correo)).isEqualTo(1);
         assertThat(contarFotos()).isEqualTo(fotosDespuesDelPrimero);
         assertThat(contarCorreos(correo)).isEqualTo(1);
-        assertThat(jdbc.queryForObject(
-                "SELECT count(*) FROM codigo_ingreso WHERE cuenta_id = ?", Integer.class, id)).isEqualTo(1);
+        assertThat(codigoEnRedis(id)).isNotNull();
     }
 
     @Test
@@ -384,15 +375,10 @@ class CuentaControladorIntegracionTest extends IntegracionDeCuentasBase {
         assertThat(segundo).isNotEqualTo(primero);
         assertThat(contarCorreos(correo)).isGreaterThanOrEqualTo(2);
 
-        assertThat(jdbc.queryForObject(
-                "SELECT count(*) FROM codigo_ingreso WHERE cuenta_id = ?", Integer.class, id))
-                .isGreaterThanOrEqualTo(2);
-        assertThat(jdbc.queryForObject(
-                "SELECT count(*) FROM codigo_ingreso WHERE cuenta_id = ? AND usado_en IS NULL",
-                Integer.class, id)).isEqualTo(1);
-        assertThat(instante(
-                "SELECT usado_en FROM codigo_ingreso WHERE cuenta_id = ? ORDER BY id LIMIT 1", id))
-                .isEqualTo(INICIO);
+        CodigoEnRedis vigente = codigoEnRedis(id);
+        assertThat(vigente).isNotNull();
+        assertThat(vigente.usadoEn()).isNull();
+        assertThat(vigente.creadoEn()).isEqualTo(INICIO);
 
         mockMvc.perform(post("/sesiones")
                         .contentType(MediaType.APPLICATION_JSON)
