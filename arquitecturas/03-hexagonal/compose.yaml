@@ -1,0 +1,288 @@
+name: camello-hexagonal
+
+# Solo las bases de la arquitectura hexagonal (CAM-62).
+# El backend y la web son de CAM-53 y no van en este compose.
+# Uso, desde arquitecturas/03-hexagonal:
+#   cp .env.example .env
+#   docker compose up -d
+# Ese único comando espera a que las bases, la estructura y los datos estén
+# listos, y devuelve error si alguno de los contenedores de un solo uso falla.
+
+services:
+  postgres:
+    image: postgres:17.12-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_CLAVE_ADMIN}
+      POSTGRES_DB: postgres
+    ports:
+      - "127.0.0.1:${POSTGRES_PUERTO:-5438}:5432"
+    volumes:
+      - datos-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  mongo:
+    image: mongo:8.0.40
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_CLAVE_ADMIN}
+    ports:
+      - "127.0.0.1:${MONGO_PUERTO:-27018}:27017"
+    volumes:
+      - datos-mongo:/data/db
+    # Solo responde sano cuando escucha el servidor definitivo en todas las interfaces, no el temporal de 127.0.0.1.
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "mongosh --quiet --host \"$$(hostname)\" --username \"$$MONGO_INITDB_ROOT_USERNAME\" --password \"$$MONGO_INITDB_ROOT_PASSWORD\" --authenticationDatabase admin --eval \"db.adminCommand('ping').ok\" | grep -q 1",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    # Si el arranque inicial choca con el puerto 27017 (código 48), se reintenta solo.
+    restart: on-failure:3
+
+  redis:
+    image: redis:8.12.2-alpine
+    command:
+      - redis-server
+      - --requirepass
+      - ${REDIS_CLAVE}
+      - --appendonly
+      - "yes"
+      - --maxmemory-policy
+      - noeviction
+    environment:
+      REDIS_CLAVE: ${REDIS_CLAVE}
+    ports:
+      - "127.0.0.1:${REDIS_PUERTO:-6380}:6379"
+    volumes:
+      - datos-redis:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli --no-auth-warning -a \"$$REDIS_CLAVE\" ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  crear-bases-postgres:
+    image: postgres:17.12-alpine
+    entrypoint: ["sh", "/bases/postgres/crear-bases.sh"]
+    environment:
+      POSTGRES_CLAVE_ADMIN: ${POSTGRES_CLAVE_ADMIN}
+      CUENTAS_BD_CLAVE: ${CUENTAS_BD_CLAVE}
+      POSTULACIONES_BD_CLAVE: ${POSTULACIONES_BD_CLAVE}
+    volumes:
+      - ./bases/postgres:/bases/postgres:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  flyway-cuentas:
+    image: flyway/flyway:13.15.0
+    command:
+      - -url=jdbc:postgresql://postgres:5432/cuentas
+      - -user=cuentas
+      - -password=${CUENTAS_BD_CLAVE}
+      - -schemas=public
+      - -defaultSchema=public
+      - -createSchemas=false
+      - -locations=filesystem:/flyway/sql
+      - -connectRetries=60
+      - migrate
+    volumes:
+      - ./src/main/resources/db/cuentas:/flyway/sql:ro
+    depends_on:
+      crear-bases-postgres:
+        condition: service_completed_successfully
+    restart: "no"
+
+  flyway-cuentas-pruebas:
+    image: flyway/flyway:13.15.0
+    command:
+      - -url=jdbc:postgresql://postgres:5432/cuentas_pruebas
+      - -user=cuentas
+      - -password=${CUENTAS_BD_CLAVE}
+      - -schemas=public
+      - -defaultSchema=public
+      - -createSchemas=false
+      - -locations=filesystem:/flyway/sql
+      - -connectRetries=60
+      - migrate
+    volumes:
+      - ./src/main/resources/db/cuentas:/flyway/sql:ro
+    depends_on:
+      crear-bases-postgres:
+        condition: service_completed_successfully
+    restart: "no"
+
+  flyway-postulaciones:
+    image: flyway/flyway:13.15.0
+    command:
+      - -url=jdbc:postgresql://postgres:5432/postulaciones
+      - -user=postulaciones
+      - -password=${POSTULACIONES_BD_CLAVE}
+      - -schemas=public
+      - -defaultSchema=public
+      - -createSchemas=false
+      - -locations=filesystem:/flyway/sql
+      - -connectRetries=60
+      - migrate
+    volumes:
+      - ./src/main/resources/db/postulaciones:/flyway/sql:ro
+    depends_on:
+      crear-bases-postgres:
+        condition: service_completed_successfully
+    restart: "no"
+
+  flyway-postulaciones-pruebas:
+    image: flyway/flyway:13.15.0
+    command:
+      - -url=jdbc:postgresql://postgres:5432/postulaciones_pruebas
+      - -user=postulaciones
+      - -password=${POSTULACIONES_BD_CLAVE}
+      - -schemas=public
+      - -defaultSchema=public
+      - -createSchemas=false
+      - -locations=filesystem:/flyway/sql
+      - -connectRetries=60
+      - migrate
+    volumes:
+      - ./src/main/resources/db/postulaciones:/flyway/sql:ro
+    depends_on:
+      crear-bases-postgres:
+        condition: service_completed_successfully
+    restart: "no"
+
+  cargar-datos-cuentas:
+    image: postgres:17.12-alpine
+    entrypoint: ["psql"]
+    command:
+      - --host
+      - postgres
+      - --username
+      - cuentas
+      - --dbname
+      - cuentas
+      - --set
+      - ON_ERROR_STOP=1
+      - --file
+      - /datos/cuentas.sql
+    environment:
+      PGPASSWORD: ${CUENTAS_BD_CLAVE}
+    volumes:
+      - ./bases/datos:/datos:ro
+    depends_on:
+      flyway-cuentas:
+        condition: service_completed_successfully
+    restart: "no"
+
+  cargar-datos-postulaciones:
+    image: postgres:17.12-alpine
+    entrypoint: ["psql"]
+    command:
+      - --host
+      - postgres
+      - --username
+      - postulaciones
+      - --dbname
+      - postulaciones
+      - --set
+      - ON_ERROR_STOP=1
+      - --file
+      - /datos/postulaciones.sql
+    environment:
+      PGPASSWORD: ${POSTULACIONES_BD_CLAVE}
+    volumes:
+      - ./bases/datos:/datos:ro
+    depends_on:
+      flyway-postulaciones:
+        condition: service_completed_successfully
+    restart: "no"
+
+  mongodb-usuarios:
+    image: mongo:8.0.40
+    entrypoint: ["mongosh"]
+    command:
+      - --quiet
+      - mongodb://mongo:27017/admin
+      - --username
+      - admin
+      - --password
+      - ${MONGO_CLAVE_ADMIN}
+      - --authenticationDatabase
+      - admin
+      - /bases/mongo/crear-usuarios.js
+    environment:
+      OFERTAS_BD_CLAVE: ${OFERTAS_BD_CLAVE}
+      EMPAREJAMIENTO_BD_CLAVE: ${EMPAREJAMIENTO_BD_CLAVE}
+    volumes:
+      - ./bases/mongo:/bases/mongo:ro
+    depends_on:
+      mongo:
+        condition: service_healthy
+    restart: "no"
+
+  mongodb-estructura:
+    image: mongo:8.0.40
+    entrypoint: ["sh", "/bases/mongo/aplicar-todo.sh"]
+    environment:
+      OFERTAS_BD_CLAVE: ${OFERTAS_BD_CLAVE}
+      EMPAREJAMIENTO_BD_CLAVE: ${EMPAREJAMIENTO_BD_CLAVE}
+    volumes:
+      - ./bases/mongo:/bases/mongo:ro
+      - ./src/main/resources/db/mongo:/mongo:ro
+    depends_on:
+      mongodb-usuarios:
+        condition: service_completed_successfully
+    restart: "no"
+
+  mongodb-datos:
+    image: mongo:8.0.40
+    entrypoint: ["sh", "/bases/mongo/cargar-datos.sh"]
+    environment:
+      OFERTAS_BD_CLAVE: ${OFERTAS_BD_CLAVE}
+      EMPAREJAMIENTO_BD_CLAVE: ${EMPAREJAMIENTO_BD_CLAVE}
+    volumes:
+      - ./bases/mongo:/bases/mongo:ro
+      - ./bases/datos:/datos:ro
+    depends_on:
+      mongodb-estructura:
+        condition: service_completed_successfully
+    restart: "no"
+
+  bases-listas:
+    image: postgres:17.12-alpine
+    entrypoint: ["sh", "-c", "echo 'Bases de la arquitectura hexagonal listas.'"]
+    depends_on:
+      crear-bases-postgres:
+        condition: service_completed_successfully
+      flyway-cuentas:
+        condition: service_completed_successfully
+      flyway-cuentas-pruebas:
+        condition: service_completed_successfully
+      flyway-postulaciones:
+        condition: service_completed_successfully
+      flyway-postulaciones-pruebas:
+        condition: service_completed_successfully
+      cargar-datos-cuentas:
+        condition: service_completed_successfully
+      cargar-datos-postulaciones:
+        condition: service_completed_successfully
+      mongodb-usuarios:
+        condition: service_completed_successfully
+      mongodb-estructura:
+        condition: service_completed_successfully
+      mongodb-datos:
+        condition: service_completed_successfully
+    restart: "no"
+
+volumes:
+  datos-postgres:
+  datos-mongo:
+  datos-redis:
