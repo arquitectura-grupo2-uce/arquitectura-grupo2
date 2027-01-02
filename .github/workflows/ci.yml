@@ -200,3 +200,67 @@ jobs:
         run: |
           if [ "${{ job.status }}" = "failure" ] && [ -f /tmp/camello-backend.log ]; then tail -n 100 /tmp/camello-backend.log; fi
           if [ -n "${BACKEND_PID:-}" ]; then kill "$BACKEND_PID" || true; fi
+
+  pruebas-aceptacion-hexagonal:
+    name: Pruebas de aceptacion - hexagonal (8083)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: camello
+          POSTGRES_USER: camello
+          POSTGRES_PASSWORD: camello
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      BD_NOMBRE: camello
+      BD_USUARIO: camello
+      BD_CLAVE: camello
+      BD_PUERTO: 5432
+      CUENTAS_SECRETO: secreto-de-pruebas-del-ci-camello-32-bytes
+      CORREO_LOCAL_ARCHIVO: /tmp/camello-hexagonal-bandeja.log
+      CUENTAS_DIRECTORIO_FOTOS: /tmp/camello-hexagonal-fotos
+      API_URL: http://localhost:8083/v1
+    steps:
+      - name: Descargar codigo
+        uses: actions/checkout@v4
+      - name: Configurar Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+      - name: Configurar Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Compilar y levantar hexagonal
+        run: |
+          set -euo pipefail
+          mkdir -p "$CUENTAS_DIRECTORIO_FOTOS"
+          : > "$CORREO_LOCAL_ARCHIVO"
+          cd arquitecturas/03-hexagonal
+          chmod +x mvnw
+          ./mvnw -B package -DskipTests
+          nohup java -jar target/*.jar < /dev/null > /tmp/camello-hexagonal.log 2>&1 &
+          PID=$!
+          echo "BACKEND_PID=$PID" >> "$GITHUB_ENV"
+          for i in $(seq 1 60); do
+            if curl -sf http://localhost:8083/v1/salud > /dev/null; then exit 0; fi
+            if ! kill -0 "$PID" 2>/dev/null; then cat /tmp/camello-hexagonal.log; exit 1; fi
+            sleep 2
+          done
+          cat /tmp/camello-hexagonal.log
+          exit 1
+      - name: Ejecutar pruebas de aceptacion
+        run: node --test compartido/pruebas-aceptacion/aceptacion.test.mjs
+      - name: Detener backend y mostrar log si fallo
+        if: always()
+        run: |
+          if [ "${{ job.status }}" = "failure" ] && [ -f /tmp/camello-hexagonal.log ]; then tail -n 100 /tmp/camello-hexagonal.log; fi
+          if [ -n "${BACKEND_PID:-}" ]; then kill "$BACKEND_PID" || true; fi
