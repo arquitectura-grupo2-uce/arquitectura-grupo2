@@ -28,11 +28,11 @@ services:
       context: .
       dockerfile: Dockerfile
     environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://base-datos:5432/${BD_NOMBRE:-camello}?currentSchema=hexagonal
+      BD_HOST: base-datos
+      BD_PUERTO: 5432
+      BD_NOMBRE: ${BD_NOMBRE:-camello}
       BD_USUARIO: ${BD_USUARIO:-camello}
       BD_CLAVE: ${BD_CLAVE:-cambia-esta-clave}
-      BD_NOMBRE: ${BD_NOMBRE:-camello}
-      BD_PUERTO: 5432
       CUENTAS_SECRETO: ${CUENTAS_SECRETO:-cambia-este-secreto-local-de-32-bytes-o-mas}
       CUENTAS_DIRECTORIO_FOTOS: /app/fotos
       CORREO_LOCAL_ARCHIVO: /app/correo-local/bandeja.log

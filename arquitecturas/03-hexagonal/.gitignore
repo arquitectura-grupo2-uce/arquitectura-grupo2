@@ -33,5 +33,6 @@ build/
 .vscode/
 
 ### Datos generados en local ###
+.env
 fotos/
 correo-local/

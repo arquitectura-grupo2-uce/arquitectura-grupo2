@@ -10,45 +10,132 @@ import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
 
 @SpringBootTest
+@ActiveProfiles("test")
 class MigracionesTest {
 
     @Autowired
-    private Flyway flyway;
+    private Flyway flywayCuentas;
+
+    @Autowired
+    @Qualifier("flywayOfertas")
+    private Flyway flywayOfertas;
+
+    @Autowired
+    @Qualifier("flywayEmparejamiento")
+    private Flyway flywayEmparejamiento;
+
+    @Autowired
+    @Qualifier("flywayPostulaciones")
+    private Flyway flywayPostulaciones;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
     @Autowired
-    private DataSource dataSource;
+    @Qualifier("jdbcOfertas")
+    private JdbcTemplate jdbcOfertas;
+
+    @Autowired
+    @Qualifier("jdbcEmparejamiento")
+    private JdbcTemplate jdbcEmparejamiento;
+
+    @Autowired
+    @Qualifier("jdbcPostulaciones")
+    private JdbcTemplate jdbcPostulaciones;
+
+    @Autowired
+    private DataSource cuentasDataSource;
 
     @Test
     void todasLasMigracionesEstanAplicadasYSinPendientes() {
-        assertThat(flyway.info().applied().length).isGreaterThanOrEqualTo(7);
-        assertThat(flyway.info().pending()).isEmpty();
+        assertThat(flywayCuentas.info().applied().length).isGreaterThanOrEqualTo(4);
+        assertThat(flywayCuentas.info().pending()).isEmpty();
+        assertThat(flywayOfertas.info().applied().length).isGreaterThanOrEqualTo(1);
+        assertThat(flywayOfertas.info().pending()).isEmpty();
+        assertThat(flywayEmparejamiento.info().applied().length).isGreaterThanOrEqualTo(1);
+        assertThat(flywayEmparejamiento.info().pending()).isEmpty();
+        assertThat(flywayPostulaciones.info().applied().length).isGreaterThanOrEqualTo(2);
+        assertThat(flywayPostulaciones.info().pending()).isEmpty();
 
-        List<Boolean> exitosas = jdbcTemplate.queryForList(
-                "SELECT success FROM flyway_schema_history WHERE installed_rank IS NOT NULL", Boolean.class);
-        assertThat(exitosas).hasSizeGreaterThanOrEqualTo(7).containsOnly(true);
+        assertThat(historialesExitosos(jdbcTemplate)).hasSizeGreaterThanOrEqualTo(4).containsOnly(true);
+        assertThat(historialesExitosos(jdbcOfertas)).hasSizeGreaterThanOrEqualTo(1).containsOnly(true);
+        assertThat(historialesExitosos(jdbcEmparejamiento)).hasSizeGreaterThanOrEqualTo(1).containsOnly(true);
+        assertThat(historialesExitosos(jdbcPostulaciones)).hasSizeGreaterThanOrEqualTo(2).containsOnly(true);
     }
 
     @Test
-    void creaLasTablasDelModelo() {
-        List<String> tablas = jdbcTemplate.queryForList("""
+    void creaLasTablasEnCadaEsquemaSinMezclarModulos() {
+        List<String> tablasCuentas = tablasDeEsquema(jdbcTemplate);
+        assertThat(tablasCuentas).contains(
+                "cuenta", "estudiante", "clase", "estudiante_habilidad", "eleccion", "negocio",
+                "negocio_rasgo", "codigo_ingreso", "sesion", "gusto", "categoria",
+                "tipo_negocio", "barrio", "carrera", "habilidad", "carrera_habilidad");
+        assertThat(tablasCuentas).doesNotContain(
+                "oferta", "oferta_habilidad", "oferta_tarea",
+                "postulacion", "trabajo", "calificacion", "calificacion_etiqueta",
+                "horario_aceptado", "evento_saliente",
+                "oferta_guardada", "bloque_ocupado", "experiencia", "trabajo_contado");
+
+        List<String> tablasOfertas = tablasDeEsquema(jdbcOfertas);
+        assertThat(tablasOfertas).containsExactlyInAnyOrder(
+                "oferta", "oferta_habilidad", "oferta_tarea", "flyway_schema_history");
+
+        List<String> tablasEmparejamiento = tablasDeEsquema(jdbcEmparejamiento);
+        assertThat(tablasEmparejamiento).containsExactlyInAnyOrder(
+                "oferta_guardada", "bloque_ocupado", "experiencia", "trabajo_contado",
+                "flyway_schema_history");
+
+        List<String> tablasPostulaciones = tablasDeEsquema(jdbcPostulaciones);
+        assertThat(tablasPostulaciones).contains(
+                "postulacion", "trabajo", "calificacion", "calificacion_etiqueta",
+                "horario_aceptado", "evento_saliente");
+    }
+
+    @Test
+    void cadaAccesoUsaSuEsquemaDePruebasYNoHayLlavesForaneasEntreEsquemas() {
+        String esquemaCuentas = jdbcTemplate.queryForObject("SELECT current_schema()", String.class);
+        String esquemaOfertas = jdbcOfertas.queryForObject("SELECT current_schema()", String.class);
+        String esquemaEmparejamiento = jdbcEmparejamiento.queryForObject("SELECT current_schema()", String.class);
+        String esquemaPostulaciones = jdbcPostulaciones.queryForObject("SELECT current_schema()", String.class);
+
+        assertThat(esquemaCuentas).isEqualTo("hexagonal_pruebas_cuentas");
+        assertThat(esquemaOfertas).isEqualTo("hexagonal_pruebas_ofertas");
+        assertThat(esquemaEmparejamiento).isEqualTo("hexagonal_pruebas_emparejamiento");
+        assertThat(esquemaPostulaciones).isEqualTo("hexagonal_pruebas_postulaciones");
+
+        Integer fksCruzadas = jdbcTemplate.queryForObject("""
+                SELECT count(*)
+                FROM pg_constraint c
+                JOIN pg_class origen ON origen.oid = c.conrelid
+                JOIN pg_namespace ns_origen ON ns_origen.oid = origen.relnamespace
+                JOIN pg_class destino ON destino.oid = c.confrelid
+                JOIN pg_namespace ns_destino ON ns_destino.oid = destino.relnamespace
+                WHERE c.contype = 'f'
+                  AND ns_origen.nspname IN (?, ?, ?, ?)
+                  AND ns_origen.nspname <> ns_destino.nspname
+                """, Integer.class,
+                esquemaCuentas, esquemaOfertas, esquemaEmparejamiento, esquemaPostulaciones);
+        assertThat(fksCruzadas).isZero();
+    }
+
+    private static List<Boolean> historialesExitosos(JdbcTemplate jdbc) {
+        return jdbc.queryForList(
+                "SELECT success FROM flyway_schema_history WHERE installed_rank IS NOT NULL",
+                Boolean.class);
+    }
+
+    private static List<String> tablasDeEsquema(JdbcTemplate jdbc) {
+        return jdbc.queryForList("""
                 SELECT table_name
                 FROM information_schema.tables
                 WHERE table_schema = current_schema() AND table_type = 'BASE TABLE'
                 """, String.class);
-
-        assertThat(tablas).contains(
-                "cuenta", "estudiante", "clase", "estudiante_habilidad", "eleccion", "negocio",
-                "negocio_rasgo", "codigo_ingreso", "sesion", "oferta", "oferta_habilidad",
-                "oferta_tarea", "postulacion", "trabajo", "calificacion", "calificacion_etiqueta",
-                "oferta_guardada", "bloque_ocupado", "experiencia", "gusto", "categoria",
-                "tipo_negocio", "barrio", "carrera", "habilidad", "carrera_habilidad");
     }
 
     @Test
@@ -66,15 +153,16 @@ class MigracionesTest {
 
     @Test
     void actualizaUnaBaseConDatosSinBorrarlos() {
-        String esquema = "migracion_v7_" + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
-        JdbcTemplate vieja = new JdbcTemplate(dataSource);
+        String esquema = "migracion_v4_" + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+        JdbcTemplate vieja = new JdbcTemplate(cuentasDataSource);
         try {
             Flyway.configure()
-                    .dataSource(dataSource)
+                    .dataSource(cuentasDataSource)
+                    .locations("classpath:db/cuentas")
                     .schemas(esquema)
                     .defaultSchema(esquema)
                     .createSchemas(true)
-                    .target("6")
+                    .target("3")
                     .load()
                     .migrate();
 
@@ -89,10 +177,11 @@ class MigracionesTest {
                     + "('Santa Clara', -0.2009742, -78.4972326, 0.79, 4)");
 
             Flyway.configure()
-                    .dataSource(dataSource)
+                    .dataSource(cuentasDataSource)
+                    .locations("classpath:db/cuentas")
                     .schemas(esquema)
                     .defaultSchema(esquema)
-                    .target("7")
+                    .target("4")
                     .load()
                     .migrate();
 

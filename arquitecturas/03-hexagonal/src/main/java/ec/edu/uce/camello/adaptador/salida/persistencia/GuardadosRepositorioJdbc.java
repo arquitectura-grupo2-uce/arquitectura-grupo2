@@ -1,8 +1,8 @@
 package ec.edu.uce.camello.adaptador.salida.persistencia;
 
-import java.util.HashSet;
 import java.util.Set;
 
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -13,7 +13,7 @@ public class GuardadosRepositorioJdbc implements GuardadosRepositorio {
 
     private final JdbcTemplate jdbcTemplate;
 
-    public GuardadosRepositorioJdbc(JdbcTemplate jdbcTemplate) {
+    public GuardadosRepositorioJdbc(@Qualifier("jdbcEmparejamiento") JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
     }
 
@@ -22,7 +22,7 @@ public class GuardadosRepositorioJdbc implements GuardadosRepositorio {
         jdbcTemplate.update("""
                 INSERT INTO oferta_guardada (estudiante_id, oferta_id)
                 VALUES (?, ?)
-                ON CONFLICT DO NOTHING
+                ON CONFLICT (estudiante_id, oferta_id) DO NOTHING
                 """, estudianteId, ofertaId);
     }
 
@@ -36,7 +36,7 @@ public class GuardadosRepositorioJdbc implements GuardadosRepositorio {
 
     @Override
     public Set<Long> guardadasPor(long estudianteId) {
-        return new HashSet<>(jdbcTemplate.queryForList("""
+        return Set.copyOf(jdbcTemplate.queryForList("""
                 SELECT oferta_id
                 FROM oferta_guardada
                 WHERE estudiante_id = ?

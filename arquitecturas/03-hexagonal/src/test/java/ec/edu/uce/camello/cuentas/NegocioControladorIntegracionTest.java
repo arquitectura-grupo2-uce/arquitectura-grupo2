@@ -609,7 +609,7 @@ class NegocioControladorIntegracionTest extends PruebaConDatos {
     }
 
     private long postulacionAceptada(long ofertaId, long estudianteId) {
-        return jdbcTemplate.queryForObject("""
+        return jdbcPostulaciones.queryForObject("""
                 INSERT INTO postulacion (
                     oferta_id, estudiante_id, estado, afinidad_total, afinidad_habilidades,
                     afinidad_experiencia, afinidad_cercania, afinidad_gustos
@@ -620,7 +620,7 @@ class NegocioControladorIntegracionTest extends PruebaConDatos {
     }
 
     private long trabajoTerminado(long postulacionId) {
-        return jdbcTemplate.queryForObject("""
+        return jdbcPostulaciones.queryForObject("""
                 INSERT INTO trabajo (postulacion_id, estado, iniciado_en, terminado_en)
                 VALUES (?, 'TERMINADO', now(), now())
                 RETURNING id
@@ -628,7 +628,7 @@ class NegocioControladorIntegracionTest extends PruebaConDatos {
     }
 
     private long trabajoEnCurso(long postulacionId) {
-        return jdbcTemplate.queryForObject("""
+        return jdbcPostulaciones.queryForObject("""
                 INSERT INTO trabajo (postulacion_id, estado, iniciado_en)
                 VALUES (?, 'EN_CURSO', now())
                 RETURNING id
@@ -636,7 +636,7 @@ class NegocioControladorIntegracionTest extends PruebaConDatos {
     }
 
     private void calificar(long trabajoId, String autor, String periodo, int nota) {
-        jdbcTemplate.update("""
+        jdbcPostulaciones.update("""
                 INSERT INTO calificacion (trabajo_id, autor, periodo, nota)
                 VALUES (?, ?, ?, ?)
                 """, trabajoId, autor, periodo, nota);

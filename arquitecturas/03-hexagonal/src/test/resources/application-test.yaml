@@ -1,0 +1,25 @@
+camello:
+  datos:
+    prefijo-esquema: hexagonal_pruebas_
+    cuentas:
+      hikari:
+        maximum-pool-size: 3
+        minimum-idle: 1
+    ofertas:
+      hikari:
+        maximum-pool-size: 3
+        minimum-idle: 1
+    emparejamiento:
+      hikari:
+        maximum-pool-size: 3
+        minimum-idle: 1
+    postulaciones:
+      hikari:
+        maximum-pool-size: 3
+        minimum-idle: 1
+  bandeja:
+    reintento-ms: 600000
+  cuentas:
+    directorio-fotos: target/fotos-de-prueba
+  correo:
+    archivo: target/correo-de-prueba/bandeja.log

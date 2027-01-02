@@ -89,11 +89,14 @@ public class EmparejamientoServicio
         guardados.quitar(estudianteId, ofertaId);
     }
 
-    /** Se usa dentro de una transacción: vuelve a revisar el horario antes de aceptar. */
+    /** Revisa solo las clases del estudiante; los trabajos aceptados ya se validan en Postulaciones. */
     @Override
     public boolean sigueCabiendo(long estudianteId, long ofertaId) {
-        ocupaciones.bloquearSemanaDe(estudianteId);
-        return !ver(estudianteId, ofertaId).choca();
+        PerfilDelEstudiante perfil = exigirPerfil(estudianteId);
+        Semana soloClases = new Semana(
+                perfil.clases().stream().map(EmparejamientoServicio::ocupacionDe).toList());
+        Bloque nuevo = EvaluadorDeOfertas.bloqueDe(ofertas.buscarOferta(ofertaId).turno());
+        return soloClases.primerChoqueCon(nuevo).isEmpty();
     }
 
     @Override
@@ -101,11 +104,16 @@ public class EmparejamientoServicio
         ocupaciones.ocupar(estudianteId, trabajoId, oferta.titulo(), oferta.turno());
     }
 
+    @Override
+    public void liberarHorario(long trabajoId) {
+        ocupaciones.liberar(trabajoId);
+    }
+
     /** Al terminar, el horario queda libre y el estudiante gana experiencia en esa categoría. */
     @Override
     public void registrarTrabajoTerminado(long estudianteId, long trabajoId, String categoria) {
         ocupaciones.liberar(trabajoId);
-        experiencia.sumarTerminado(estudianteId, categoria);
+        experiencia.sumarTerminado(estudianteId, trabajoId, categoria);
     }
 
     private PerfilDelEstudiante exigirPerfil(long estudianteId) {

@@ -8,6 +8,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -28,7 +29,7 @@ public class TrabajoRepositorioJdbc implements TrabajoRepositorio {
 
     private final JdbcTemplate jdbcTemplate;
 
-    public TrabajoRepositorioJdbc(JdbcTemplate jdbcTemplate) {
+    public TrabajoRepositorioJdbc(@Qualifier("jdbcPostulaciones") JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
     }
 
@@ -94,12 +95,13 @@ public class TrabajoRepositorioJdbc implements TrabajoRepositorio {
         return instante.atOffset(ZoneOffset.UTC);
     }
 
-    /** Borra el trabajo solo si no ha empezado. Devuelve si lo pudo borrar. */
+    /** Borra el trabajo solo si no ha empezado. Devuelve su id si lo pudo borrar. */
     @Override
-    public boolean borrarSinEmpezar(long postulacionId) {
-        return jdbcTemplate.update("""
+    public Optional<Long> borrarSinEmpezar(long postulacionId) {
+        return jdbcTemplate.queryForList("""
                 DELETE FROM trabajo
                 WHERE postulacion_id = ? AND estado = 'POR_EMPEZAR'
-                """, postulacionId) == 1;
+                RETURNING id
+                """, Long.class, postulacionId).stream().findFirst();
     }
 }

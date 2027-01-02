@@ -44,12 +44,6 @@ import ec.edu.uce.pruebas.PruebaConDatos;
 import tools.jackson.databind.json.JsonMapper;
 
 /** CAM-28: publicar ofertas, ver las propias, subir o cambiar la foto y cerrar la oferta. */
-@SpringBootTest(
-        classes = CamelloApplication.class,
-        properties = {
-                "camello.cuentas.directorio-fotos=target/fotos-de-prueba",
-                "camello.correo.archivo=target/correo-de-prueba/bandeja.log"
-        })
 class OfertaControladorIntegracionTest extends PruebaConDatos {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -98,16 +92,10 @@ class OfertaControladorIntegracionTest extends PruebaConDatos {
 
         long ofertaId = JSON.readTree(
                 resultado.getResponse().getContentAsString(StandardCharsets.UTF_8)).get("id").asLong();
-        assertThat(jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM oferta WHERE negocio_id = ?", Integer.class, negocio)).isEqualTo(1);
-        assertThat(jdbcTemplate.queryForList(
-                "SELECT habilidad FROM oferta_habilidad WHERE oferta_id = ? ORDER BY orden",
-                String.class, ofertaId)).containsExactly("Computadoras", "Redes");
-        assertThat(jdbcTemplate.queryForList(
-                "SELECT descripcion FROM oferta_tarea WHERE oferta_id = ? ORDER BY orden",
-                String.class, ofertaId)).containsExactly("Limpiar los equipos", "Revisar la red");
-        assertThat(jdbcTemplate.queryForObject(
-                "SELECT foto_url FROM oferta WHERE id = ?", String.class, ofertaId)).isNull();
+        assertThat(contarOfertasDeNegocio(negocio)).isEqualTo(1);
+        assertThat(habilidadesDeOfertaEnBase(ofertaId)).containsExactly("Computadoras", "Redes");
+        assertThat(tareasDeOfertaEnBase(ofertaId)).containsExactly("Limpiar los equipos", "Revisar la red");
+        assertThat(fotoDeOfertaEnBase(ofertaId)).isNull();
     }
 
     @Test
@@ -154,8 +142,7 @@ class OfertaControladorIntegracionTest extends PruebaConDatos {
                 .andExpect(jsonPath("$.title").value("Perfil incompleto"))
                 .andExpect(jsonPath("$.detail").value("Completa tu perfil para seguir."));
 
-        assertThat(jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM oferta WHERE negocio_id = ?", Integer.class, sinPerfil)).isZero();
+        assertThat(contarOfertasDeNegocio(sinPerfil)).isZero();
     }
 
     @Test
@@ -203,8 +190,7 @@ class OfertaControladorIntegracionTest extends PruebaConDatos {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.campos[*].campo").value(contains("turno.fecha")));
 
-        assertThat(jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM oferta WHERE negocio_id = ?", Integer.class, negocio)).isZero();
+        assertThat(contarOfertasDeNegocio(negocio)).isZero();
     }
 
     @Test
@@ -238,8 +224,7 @@ class OfertaControladorIntegracionTest extends PruebaConDatos {
                     .andExpect(jsonPath("$.campos[0].mensaje")
                             .value("El texto contiene un carácter no permitido."));
         }
-        assertThat(jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM oferta WHERE negocio_id = ?", Integer.class, negocio)).isZero();
+        assertThat(contarOfertasDeNegocio(negocio)).isZero();
     }
 
     @Test
@@ -271,9 +256,8 @@ class OfertaControladorIntegracionTest extends PruebaConDatos {
                     .andExpect(jsonPath("$.codigo").value("SIN_PERMISO"));
         }
 
-        assertThat(jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM oferta WHERE negocio_id IN (?, ?)",
-                Integer.class, negocio, estudiante)).isZero();
+        assertThat(contarOfertasDeNegocio(negocio)).isZero();
+        assertThat(contarOfertasDeNegocio(estudiante)).isZero();
         mockMvc.perform(get("/ofertas/mias").header("Authorization", sesionEmpleador))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.total").value(0));
@@ -292,7 +276,7 @@ class OfertaControladorIntegracionTest extends PruebaConDatos {
         tercera.put("titulo", "Fotos para redes");
         tercera.put("categoria", "FOTO_Y_REDES");
         long idTercera = publicar(sesion, tercera);
-        jdbcTemplate.update("UPDATE oferta SET estado = 'CERRADA' WHERE id = ?", idSegunda);
+        cerrarOfertaEnBase(idSegunda);
 
         long otroNegocio = crearNegocio("Cafetería Central", "La Gasca");
         long deOtro = publicar(sesionDe(otroNegocio, Rol.EMPLEADOR), ofertaValida());
@@ -367,7 +351,7 @@ class OfertaControladorIntegracionTest extends PruebaConDatos {
                 .andExpect(jsonPath("$.fotoUrl").value(nullValue()))
                 .andExpect(jsonPath("$.turno.dia").value("MARTES"));
 
-        jdbcTemplate.update("UPDATE oferta SET estado = 'CERRADA' WHERE id = ?", oferta);
+        cerrarOfertaEnBase(oferta);
         mockMvc.perform(get("/ofertas/{ofertaId}", oferta).header("Authorization", sesionEstudiante))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.estado").value("CERRADA"));
@@ -401,8 +385,7 @@ class OfertaControladorIntegracionTest extends PruebaConDatos {
                 conPng.getResponse().getContentAsString(StandardCharsets.UTF_8)).get("fotoUrl").asString();
         assertThat(fotoPng).matches(FOTO_URL);
         assertThat(fotoPng).endsWith(".png");
-        assertThat(jdbcTemplate.queryForObject(
-                "SELECT foto_url FROM oferta WHERE id = ?", String.class, oferta)).isEqualTo(fotoPng);
+        assertThat(fotoDeOfertaEnBase(oferta)).isEqualTo(fotoPng);
         Path archivoPng = FOTOS.resolve(fotoPng.substring("/fotos/".length()));
         assertThat(archivoPng).exists().hasBinaryContent(FOTO_PNG);
 
@@ -414,8 +397,7 @@ class OfertaControladorIntegracionTest extends PruebaConDatos {
         assertThat(fotoJpg).matches(FOTO_URL);
         assertThat(fotoJpg).endsWith(".jpg");
         assertThat(fotoJpg).isNotEqualTo(fotoPng);
-        assertThat(jdbcTemplate.queryForObject(
-                "SELECT foto_url FROM oferta WHERE id = ?", String.class, oferta)).isEqualTo(fotoJpg);
+        assertThat(fotoDeOfertaEnBase(oferta)).isEqualTo(fotoJpg);
         Path archivoJpg = FOTOS.resolve(fotoJpg.substring("/fotos/".length()));
         assertThat(archivoJpg).exists().hasBinaryContent(FOTO_JPG);
         assertThat(archivoPng).doesNotExist();
@@ -459,8 +441,7 @@ class OfertaControladorIntegracionTest extends PruebaConDatos {
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.codigo").value("NO_EXISTE"));
 
-        assertThat(jdbcTemplate.queryForObject(
-                "SELECT foto_url FROM oferta WHERE id = ?", String.class, oferta)).isNull();
+        assertThat(fotoDeOfertaEnBase(oferta)).isNull();
         assertThat(contarFotos()).isEqualTo(fotosAntes);
     }
 
@@ -508,15 +489,14 @@ class OfertaControladorIntegracionTest extends PruebaConDatos {
                 .andExpect(jsonPath("$.campos[0].campo").value("foto"))
                 .andExpect(jsonPath("$.campos[0].mensaje").value("Sube una foto de la oferta."));
 
-        assertThat(jdbcTemplate.queryForObject(
-                "SELECT foto_url FROM oferta WHERE id = ?", String.class, oferta)).isEqualTo(fotoInicial);
+        assertThat(fotoDeOfertaEnBase(oferta)).isEqualTo(fotoInicial);
         assertThat(archivoInicial).exists().hasBinaryContent(FOTO_PNG);
         Files.deleteIfExists(archivoInicial);
     }
 
     @Test
     void alAceptarUnaPostulacionLaOfertaSeCierraYDejaDeAparecerEnRecomendaciones() throws Exception {
-        jdbcTemplate.update("UPDATE oferta SET estado = 'CERRADA'");
+        cerrarTodasLasOfertasEnBase();
         long negocio = crearNegocio("Librería El Portal", "La Floresta");
         String sesionNegocio = sesionDe(negocio, Rol.EMPLEADOR);
         long oferta = publicar(sesionNegocio, ofertaValida());
@@ -544,8 +524,7 @@ class OfertaControladorIntegracionTest extends PruebaConDatos {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.estado").value("ACEPTADA"));
 
-        assertThat(jdbcTemplate.queryForObject(
-                "SELECT estado FROM oferta WHERE id = ?", String.class, oferta)).isEqualTo("CERRADA");
+        assertThat(estadoDeOfertaEnBase(oferta)).isEqualTo("CERRADA");
         mockMvc.perform(get("/recomendaciones").header("Authorization", sesionDani))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.total").value(0))

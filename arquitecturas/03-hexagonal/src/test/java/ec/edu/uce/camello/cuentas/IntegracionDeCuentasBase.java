@@ -11,8 +11,8 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -24,20 +24,24 @@ import javax.imageio.ImageIO;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
+import ec.edu.uce.pruebas.ApoyoDePruebas;
 import ec.edu.uce.pruebas.ConfiguracionDeCuentasDePrueba;
 import ec.edu.uce.pruebas.ConfiguracionDeCuentasDePrueba.RelojDePrueba;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Apoyo común de las pruebas HTTP de cuentas y sesiones contra PostgreSQL real. */
+@ActiveProfiles("test")
 abstract class IntegracionDeCuentasBase {
 
     protected static final Path BANDEJA = Path.of("target", "correo-de-prueba", "bandeja.log");
@@ -54,12 +58,29 @@ abstract class IntegracionDeCuentasBase {
     protected JdbcTemplate jdbc;
 
     @Autowired
+    @Qualifier("jdbcOfertas")
+    protected JdbcTemplate jdbcOfertas;
+
+    @Autowired
+    @Qualifier("jdbcEmparejamiento")
+    protected JdbcTemplate jdbcEmparejamiento;
+
+    @Autowired
+    @Qualifier("jdbcPostulaciones")
+    protected JdbcTemplate jdbcPostulaciones;
+
+    @Autowired
+    protected SesionRepositorio sesiones;
+
+    @Autowired
     protected RelojDePrueba reloj;
 
     protected MockMvc mockMvc;
 
     @BeforeEach
     void prepararApoyo() throws IOException {
+        ApoyoDePruebas.limpiar(
+                jdbc, jdbcOfertas, jdbcEmparejamiento, jdbcPostulaciones);
         reloj.fijar(INICIO);
         Files.deleteIfExists(BANDEJA);
         mockMvc = MockMvcBuilders.webAppContextSetup(contexto).build();
@@ -231,17 +252,41 @@ abstract class IntegracionDeCuentasBase {
         return id == null ? 0L : id;
     }
 
-    protected Instant instante(String consulta, Object... argumentos) {
-        return jdbc.queryForObject(consulta, (fila, numero) -> {
-            java.time.OffsetDateTime valor = fila.getObject(1, java.time.OffsetDateTime.class);
-            return valor == null ? null : valor.toInstant();
-        }, argumentos);
-    }
-
     protected int contarCuentas(String correo) {
         Integer total = jdbc.queryForObject(
                 "SELECT count(*) FROM cuenta WHERE lower(correo) = lower(?)", Integer.class, correo);
         return total == null ? 0 : total;
+    }
+
+    protected CodigoEnBase codigoEnBase(long cuentaId) {
+        return jdbc.query("""
+                SELECT codigo_hash, creado_en, vence_en, intentos_fallidos, usado_en
+                FROM codigo_ingreso
+                WHERE cuenta_id = ?
+                ORDER BY creado_en DESC, id DESC
+                LIMIT 1
+                """, (fila, numero) -> {
+            OffsetDateTime usado = fila.getObject("usado_en", OffsetDateTime.class);
+            return new CodigoEnBase(
+                    fila.getString("codigo_hash"),
+                    fila.getObject("creado_en", OffsetDateTime.class).toInstant(),
+                    fila.getObject("vence_en", OffsetDateTime.class).toInstant(),
+                    fila.getInt("intentos_fallidos"),
+                    usado == null ? null : usado.toInstant());
+        }, cuentaId).stream().findFirst().orElse(null);
+    }
+
+    protected int contarSesiones() {
+        Integer total = jdbc.queryForObject("SELECT count(*) FROM sesion", Integer.class);
+        return total == null ? 0 : total;
+    }
+
+    protected record CodigoEnBase(
+            String codigoHash,
+            Instant creadoEn,
+            Instant venceEn,
+            int intentosFallidos,
+            Instant usadoEn) {
     }
 
     protected record SesionDePrueba(

@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -19,7 +20,7 @@ public class OcupacionRepositorioJdbc implements OcupacionRepositorio {
 
     private final JdbcTemplate jdbcTemplate;
 
-    public OcupacionRepositorioJdbc(JdbcTemplate jdbcTemplate) {
+    public OcupacionRepositorioJdbc(@Qualifier("jdbcEmparejamiento") JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
     }
 
@@ -29,6 +30,7 @@ public class OcupacionRepositorioJdbc implements OcupacionRepositorio {
                 SELECT titulo, dia, fecha, desde, hasta
                 FROM bloque_ocupado
                 WHERE estudiante_id = ?
+                ORDER BY id
                 """, (fila, numero) -> {
             LocalDate fecha = fila.getObject("fecha", LocalDate.class);
             LocalTime desde = fila.getObject("desde", LocalTime.class);
@@ -40,12 +42,6 @@ public class OcupacionRepositorioJdbc implements OcupacionRepositorio {
         }, estudianteId);
     }
 
-    /** Si dos negocios aceptan a la vez al mismo estudiante, el segundo espera y revisa de nuevo. */
-    @Override
-    public void bloquearSemanaDe(long estudianteId) {
-        jdbcTemplate.queryForList("SELECT pg_advisory_xact_lock(?)", estudianteId);
-    }
-
     @Override
     public void ocupar(long estudianteId, long trabajoId, String titulo, Turno turno) {
         jdbcTemplate.update("""
@@ -53,8 +49,9 @@ public class OcupacionRepositorioJdbc implements OcupacionRepositorio {
                     estudiante_id, trabajo_id, titulo, tipo_turno, dia, fecha, desde, hasta
                 )
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                """, estudianteId, trabajoId, titulo, turno.tipo(), turno.dia(), turno.fecha(),
-                turno.desde(), turno.hasta());
+                ON CONFLICT (trabajo_id) DO NOTHING
+                """, estudianteId, trabajoId, titulo, turno.tipo(), turno.dia(),
+                turno.fecha(), turno.desde(), turno.hasta());
     }
 
     @Override

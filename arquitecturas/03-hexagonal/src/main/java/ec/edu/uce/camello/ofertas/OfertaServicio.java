@@ -9,17 +9,17 @@ import java.time.ZoneId;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import ec.edu.uce.camello.catalogos.CatalogoServicio;
-import ec.edu.uce.camello.dominio.catalogos.Catalogos;
 import ec.edu.uce.camello.cuentas.AlmacenDeFotos;
 import ec.edu.uce.camello.cuentas.ArchivoDeFoto;
 import ec.edu.uce.camello.cuentas.ConsultaDeCuentasServicio;
 import ec.edu.uce.camello.cuentas.DatosDelLocal;
+import ec.edu.uce.camello.dominio.catalogos.Catalogos;
 import ec.edu.uce.camello.dominio.cuentas.Rol;
 import ec.edu.uce.camello.dominio.errores.CodigoDeError;
 import ec.edu.uce.camello.dominio.errores.ErrorDeNegocio;
@@ -49,7 +49,6 @@ public class OfertaServicio {
         this.reloj = reloj;
     }
 
-    @Transactional
     public Oferta publicar(long negocioId, OfertaNueva datos) {
         exigirEmpleador(negocioId);
         DatosDelLocal local = cuentas.buscarLocal(negocioId).orElseThrow(OfertaServicio::perfilIncompleto);
@@ -81,10 +80,9 @@ public class OfertaServicio {
         return new PaginaDeOfertas(pagina, tamano, total, elementos);
     }
 
-    @Transactional
     public Oferta guardarFoto(long negocioId, long ofertaId, ArchivoDeFoto archivo) {
         exigirEmpleador(negocioId);
-        Oferta oferta = buscarOfertaParaCambiar(ofertaId);
+        Oferta oferta = buscarOferta(ofertaId);
         if (oferta.negocioId() != negocioId) {
             throw new ErrorDeNegocio(CodigoDeError.SIN_PERMISO, "Esta acción no te corresponde.");
         }
@@ -93,47 +91,40 @@ public class OfertaServicio {
                 archivo == null ? 0 : archivo.pesoEnBytes(),
                 archivo == null ? null : archivo.contenido());
         String nuevaFotoUrl = fotos.guardar(archivo.contenido(), extension);
+        Optional<String> fotoAnterior;
         try {
-            ofertas.actualizarFoto(ofertaId, nuevaFotoUrl);
+            fotoAnterior = ofertas.cambiarFoto(ofertaId, nuevaFotoUrl);
         } catch (RuntimeException error) {
             fotos.eliminar(nuevaFotoUrl);
             throw error;
         }
-        fotos.eliminar(oferta.fotoUrl());
+        fotoAnterior.ifPresent(fotos::eliminar);
         return oferta.conFoto(nuevaFotoUrl);
     }
 
     public List<Oferta> consultarPublicadas() {
-        Map<Long, DatosDelLocal> locales = cuentas.consultarLocales();
-        return ofertas.consultarPublicadas().stream()
-                .filter(oferta -> locales.containsKey(oferta.negocioId()))
-                .map(oferta -> completar(oferta, locales))
-                .toList();
+        return enriquecerConLocales(ofertas.consultarPublicadas());
     }
 
     public Oferta buscarOferta(long ofertaId) {
-        Map<Long, DatosDelLocal> locales = cuentas.consultarLocales();
-        return ofertas.buscarPorId(ofertaId)
-                .filter(oferta -> locales.containsKey(oferta.negocioId()))
-                .map(oferta -> completar(oferta, locales))
-                .orElseThrow(() -> new ErrorDeNegocio(
-                        CodigoDeError.NO_EXISTE, "No encontramos lo que buscas."));
+        Oferta oferta = ofertas.buscarPorId(ofertaId)
+                .orElseThrow(OfertaServicio::noExiste);
+        DatosDelLocal local = cuentas.buscarLocal(oferta.negocioId())
+                .orElseThrow(OfertaServicio::noExiste);
+        return oferta.conNegocio(local.nombre(), local.barrio());
     }
 
     public Map<Long, Oferta> buscarOfertas(Collection<Long> ofertaIds) {
-        Map<Long, DatosDelLocal> locales = cuentas.consultarLocales();
-        return ofertas.buscarPorIds(ofertaIds).stream()
-                .collect(toMap(Oferta::id, oferta -> completar(oferta, locales)));
+        if (ofertaIds == null || ofertaIds.isEmpty()) {
+            return Map.of();
+        }
+        List<Oferta> encontradas = ofertas.buscarPorIds(ofertaIds);
+        return enriquecerConLocales(encontradas).stream()
+                .collect(toMap(Oferta::id, oferta -> oferta));
     }
 
     public List<Long> idsDelNegocio(long negocioId) {
         return ofertas.idsDelNegocio(negocioId);
-    }
-
-    /** Se usa dentro de una transacción: nadie más cambia la oferta hasta que termine. */
-    public Oferta buscarOfertaParaCambiar(long ofertaId) {
-        ofertas.bloquear(ofertaId);
-        return buscarOferta(ofertaId);
     }
 
     public void cerrarOferta(long ofertaId) {
@@ -144,6 +135,18 @@ public class OfertaServicio {
         ofertas.cambiarEstado(ofertaId, Oferta.PUBLICADA);
     }
 
+    private List<Oferta> enriquecerConLocales(List<Oferta> lista) {
+        if (lista.isEmpty()) {
+            return List.of();
+        }
+        Set<Long> negocioIds = lista.stream().map(Oferta::negocioId).collect(toSet());
+        Map<Long, DatosDelLocal> locales = cuentas.buscarLocales(negocioIds);
+        return lista.stream()
+                .filter(oferta -> locales.containsKey(oferta.negocioId()))
+                .map(oferta -> completar(oferta, locales))
+                .toList();
+    }
+
     private void exigirEmpleador(long cuentaId) {
         if (cuentas.buscarRol(cuentaId) != Rol.EMPLEADOR) {
             throw new ErrorDeNegocio(CodigoDeError.SIN_PERMISO, "Esta acción no te corresponde.");
@@ -152,6 +155,10 @@ public class OfertaServicio {
 
     private static ErrorDeNegocio perfilIncompleto() {
         return new ErrorDeNegocio(CodigoDeError.PERFIL_INCOMPLETO, "Completa tu perfil para seguir.");
+    }
+
+    private static ErrorDeNegocio noExiste() {
+        return new ErrorDeNegocio(CodigoDeError.NO_EXISTE, "No encontramos lo que buscas.");
     }
 
     private static Oferta completar(Oferta oferta, Map<Long, DatosDelLocal> locales) {

@@ -4,7 +4,6 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import ec.edu.uce.camello.catalogos.CatalogoServicio;
 import ec.edu.uce.camello.dominio.catalogos.Catalogos;
@@ -40,7 +39,6 @@ public class NegocioServicio {
         return armarMiNegocio(cuenta, perfil);
     }
 
-    @Transactional
     public MiNegocio guardarMiNegocio(long cuentaId, NegocioEditable datos) {
         Cuenta cuenta = cuentaDeEmpleador(cuentaId);
         Catalogos listas = catalogos.consultarCatalogos();

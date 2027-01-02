@@ -22,5 +22,5 @@ public interface TrabajoRepositorio {
 
     void terminar(long trabajoId, Instant ahora);
 
-    boolean borrarSinEmpezar(long postulacionId);
+    Optional<Long> borrarSinEmpezar(long postulacionId);
 }

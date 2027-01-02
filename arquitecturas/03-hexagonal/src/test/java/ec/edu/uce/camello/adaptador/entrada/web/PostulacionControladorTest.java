@@ -73,7 +73,13 @@ class PostulacionControladorTest extends PruebaConDatos {
 
     @Test
     void noSePuedePostularAUnaCerradaNiAUnaQueNoExiste() throws Exception {
-        jdbcTemplate.update("UPDATE oferta SET estado = 'CERRADA' WHERE id = ?", oferta);
+        long ana = crearCuenta(Rol.ESTUDIANTE, "Ana Vaca");
+        completarPerfil(ana, List.of("Páginas web"));
+        String sesionDeAna = sesionDe(ana, Rol.ESTUDIANTE);
+        postular(sesionDeAna, oferta).andExpect(status().isCreated());
+        long deAna = jdbcPostulaciones.queryForObject(
+                "SELECT id FROM postulacion WHERE estudiante_id = ?", Long.class, ana);
+        decidir(sesionDelNegocio, deAna, "ACEPTADA").andExpect(status().isOk());
 
         esperarConflicto(postular(sesionDeDani, oferta), "OFERTA_CERRADA");
         postular(sesionDeDani, 999999999)
@@ -115,7 +121,7 @@ class PostulacionControladorTest extends PruebaConDatos {
                 .andExpect(jsonPath("$.estado").value("ACEPTADA"));
 
         assertThat(contar("SELECT count(*) FROM trabajo WHERE postulacion_id = ?", postulacion)).isEqualTo(1);
-        assertThat(contar("SELECT count(*) FROM bloque_ocupado WHERE estudiante_id = ?", dani)).isEqualTo(1);
+        assertThat(contarBloquesOcupados(dani)).isEqualTo(1);
         assertThat(estadoDeLaOferta()).isEqualTo("CERRADA");
         verEnviadas("?estado=ACEPTADA").andExpect(jsonPath("$.length()").value(1));
         verEnviadas("?estado=ENVIADA").andExpect(jsonPath("$.length()").value(0));
@@ -126,7 +132,7 @@ class PostulacionControladorTest extends PruebaConDatos {
         long ana = crearCuenta(Rol.ESTUDIANTE, "Ana Vaca");
         completarPerfil(ana, List.of("Audio", "Redes"));
         postular(sesionDe(ana, Rol.ESTUDIANTE), oferta);
-        long deAna = jdbcTemplate.queryForObject(
+        long deAna = jdbcPostulaciones.queryForObject(
                 "SELECT id FROM postulacion WHERE estudiante_id = ?", Long.class, ana);
         decidir(sesionDelNegocio, postularDani(), "ACEPTADA").andExpect(status().isOk());
 
@@ -152,7 +158,7 @@ class PostulacionControladorTest extends PruebaConDatos {
         decidir(sesionDelNegocio, postulacion, "ENVIADA").andExpect(status().isOk());
 
         assertThat(contar("SELECT count(*) FROM trabajo WHERE postulacion_id = ?", postulacion)).isZero();
-        assertThat(contar("SELECT count(*) FROM bloque_ocupado WHERE estudiante_id = ?", dani)).isZero();
+        assertThat(contarBloquesOcupados(dani)).isZero();
         assertThat(estadoDeLaOferta()).isEqualTo("PUBLICADA");
     }
 
@@ -160,7 +166,7 @@ class PostulacionControladorTest extends PruebaConDatos {
     void noSeDeshaceSiElTrabajoYaEmpezo() throws Exception {
         long postulacion = postularDani();
         decidir(sesionDelNegocio, postulacion, "ACEPTADA").andExpect(status().isOk());
-        jdbcTemplate.update("""
+        jdbcPostulaciones.update("""
                 UPDATE trabajo SET estado = 'EN_CURSO', iniciado_en = now() WHERE postulacion_id = ?
                 """, postulacion);
 
@@ -206,7 +212,7 @@ class PostulacionControladorTest extends PruebaConDatos {
 
     private long postularDani() throws Exception {
         postular(sesionDeDani, oferta).andExpect(status().isCreated());
-        return jdbcTemplate.queryForObject(
+        return jdbcPostulaciones.queryForObject(
                 "SELECT id FROM postulacion WHERE estudiante_id = ?", Long.class, dani);
     }
 
@@ -234,10 +240,10 @@ class PostulacionControladorTest extends PruebaConDatos {
     }
 
     private int contar(String consulta, long id) {
-        return jdbcTemplate.queryForObject(consulta, Integer.class, id);
+        return jdbcPostulaciones.queryForObject(consulta, Integer.class, id);
     }
 
     private String estadoDeLaOferta() {
-        return jdbcTemplate.queryForObject("SELECT estado FROM oferta WHERE id = ?", String.class, oferta);
+        return estadoDeOfertaEnBase(oferta);
     }
 }

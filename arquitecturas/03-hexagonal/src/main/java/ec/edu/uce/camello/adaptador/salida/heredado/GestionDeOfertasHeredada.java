@@ -26,11 +26,6 @@ public class GestionDeOfertasHeredada implements GestionDeOfertas {
     }
 
     @Override
-    public Oferta buscarOfertaParaCambiar(long ofertaId) {
-        return ofertas.buscarOfertaParaCambiar(ofertaId);
-    }
-
-    @Override
     public Map<Long, Oferta> buscarOfertas(Collection<Long> ofertaIds) {
         return ofertas.buscarOfertas(ofertaIds);
     }

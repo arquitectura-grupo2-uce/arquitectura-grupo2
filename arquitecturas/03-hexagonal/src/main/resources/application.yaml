@@ -3,18 +3,6 @@ spring:
     name: camello-hexagonal
   config:
     import: optional:file:.env[.properties]
-  datasource:
-    url: jdbc:postgresql://localhost:${BD_PUERTO}/${BD_NOMBRE}?currentSchema=hexagonal
-    username: ${BD_USUARIO}
-    password: ${BD_CLAVE}
-  flyway:
-    schemas: hexagonal
-    default-schema: hexagonal
-    create-schemas: true
-  jpa:
-    hibernate:
-      ddl-auto: validate
-    open-in-view: false
   jackson:
     deserialization:
       # Sin esto, una nota de 4.7 se guardaría como 4 sin avisar.
@@ -30,6 +18,38 @@ server:
     context-path: /v1
 
 camello:
+  datos:
+    prefijo-esquema: hexagonal_
+    cuentas:
+      url: ${CUENTAS_BD_URL:jdbc:postgresql://${BD_HOST:localhost}:${BD_PUERTO:5435}/${BD_NOMBRE:camello}}
+      username: ${CUENTAS_BD_USUARIO:${BD_USUARIO:camello}}
+      password: ${CUENTAS_BD_CLAVE:${BD_CLAVE}}
+      hikari:
+        maximum-pool-size: 5
+        minimum-idle: 1
+    ofertas:
+      url: ${OFERTAS_BD_URL:jdbc:postgresql://${BD_HOST:localhost}:${BD_PUERTO:5435}/${BD_NOMBRE:camello}}
+      username: ${OFERTAS_BD_USUARIO:${BD_USUARIO:camello}}
+      password: ${OFERTAS_BD_CLAVE:${BD_CLAVE}}
+      hikari:
+        maximum-pool-size: 5
+        minimum-idle: 1
+    emparejamiento:
+      url: ${EMPAREJAMIENTO_BD_URL:jdbc:postgresql://${BD_HOST:localhost}:${BD_PUERTO:5435}/${BD_NOMBRE:camello}}
+      username: ${EMPAREJAMIENTO_BD_USUARIO:${BD_USUARIO:camello}}
+      password: ${EMPAREJAMIENTO_BD_CLAVE:${BD_CLAVE}}
+      hikari:
+        maximum-pool-size: 5
+        minimum-idle: 1
+    postulaciones:
+      url: ${POSTULACIONES_BD_URL:jdbc:postgresql://${BD_HOST:localhost}:${BD_PUERTO:5435}/${BD_NOMBRE:camello}}
+      username: ${POSTULACIONES_BD_USUARIO:${BD_USUARIO:camello}}
+      password: ${POSTULACIONES_BD_CLAVE:${BD_CLAVE}}
+      hikari:
+        maximum-pool-size: 5
+        minimum-idle: 1
+  bandeja:
+    reintento-ms: 5000
   cuentas:
     # Secreto obligatorio para firmar los tokens y calcular las huellas de códigos y renovaciones.
     # Sin CUENTAS_SECRETO la aplicación no arranca, para no usar una clave conocida.

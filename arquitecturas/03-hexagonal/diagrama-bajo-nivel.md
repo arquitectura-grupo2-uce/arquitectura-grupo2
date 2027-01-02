@@ -1,6 +1,6 @@
 # Bajo nivel: hexagonal
 
-**Pregunta que responde:** ¿cómo protegemos las reglas de la tecnología?
+**Pregunta que responde:** ¿cómo protegemos las reglas frente a la tecnología y preparamos la migración de bases?
 
 ```mermaid
 flowchart LR
@@ -19,7 +19,7 @@ flowchart LR
         end
     end
 
-    subgraph HEX["Núcleo hexagonal — Aplicación y Dominio (CAM-50, puerto 8083)"]
+    subgraph HEX["Núcleo hexagonal — Aplicación y Dominio (puerto 8083)"]
         direction TB
         subgraph EMP["aplicacion.emparejamiento"]
             direction TB
@@ -34,23 +34,26 @@ flowchart LR
             direction TB
             PE_POS{{"<b>Puertos de entrada</b><br>Postular, ConsultarPostulaciones, DecidirPostulacion<br>GestionarTrabajos, Calificar, ConsultarNotas"}}
             UC_POS["<b>Casos de uso</b><br>PostulacionServicio<br>TrabajoServicio<br>CalificacionServicio"]
-            PS_POS{{"<b>Puertos de salida</b><br>PostulacionRepositorio, TrabajoRepositorio<br>CalificacionRepositorio, NotaRepositorio, Transaccion<br>GestionDeOfertas, ConsultaDeParticipantes"}}
+            PS_POS{{"<b>Puertos de salida</b><br>PostulacionRepositorio, TrabajoRepositorio<br>CalificacionRepositorio, NotaRepositorio, HorarioAceptadoRepositorio<br>BandejaDeSalida, Transaccion (aplicacion.comun)<br>GestionDeOfertas, ConsultaDeParticipantes"}}
             PE_POS --- UC_POS
             UC_POS --> PS_POS
         end
 
-        DOM["<b>Dominio puro (dominio.*)</b><br>emparejamiento: EvaluadorDeOfertas, CalculadoraDeAfinidad, Choque, Semana<br>postulaciones: Postulacion, Trabajo, Calificacion, EstadoDePostulacion<br>ofertas, cuentas, catalogos, errores"]
+        DOM["<b>Dominio puro (dominio.*)</b><br>emparejamiento, postulaciones, ofertas, cuentas, catalogos, errores"]
         UC_EMP --> DOM
         UC_POS --> DOM
         UC_POS -. usa puertos internos .-> PE_EMP
     end
 
-    subgraph SAL["Adaptadores de salida y paquetes heredados"]
+    subgraph SAL["Adaptadores de salida"]
         direction TB
-        subgraph JDBC["Convertidos (adaptador.salida.persistencia)"]
+        subgraph PERS["adaptador.salida.persistencia (*Jdbc)"]
             direction TB
-            J_EMP["OcupacionRepositorioJdbc<br>ExperienciaRepositorioJdbc<br>GuardadosRepositorioJdbc"]
-            J_POS["PostulacionRepositorioJdbc, TrabajoRepositorioJdbc<br>CalificacionRepositorioJdbc, NotaRepositorioJdbc<br>TransaccionSpring"]
+            JDBC_CUE["Cuentas y catálogos JDBC<br>Catalogo, Cuenta, Estudiante, Negocio<br>ConsultaDeCuentas, Codigo, Sesion"]
+            JDBC_OFE["Ofertas JDBC<br>OfertaRepositorioJdbc"]
+            JDBC_EMP["Emparejamiento JDBC<br>Guardados, Ocupacion, Experiencia"]
+            JDBC_POS["Postulaciones JDBC<br>Postulacion, Trabajo, Calificacion, Nota<br>HorarioAceptado y TransaccionSpring"]
+            OUTBOX["BandejaDeSalidaJdbc<br>y publicador @Scheduled"]
         end
 
         subgraph PUENTE["Puentes temporales (adaptador.salida.heredado)"]
@@ -62,16 +65,22 @@ flowchart LR
             CCA["ConsultaDeCatalogosHeredada"]
         end
 
-        subgraph HER["Heredados del monolito (pendiente CAM-51)"]
+        subgraph HER["Módulos pendientes de CAM-51 (solo usan interfaces de repositorio)"]
             direction TB
-            OFE["ofertas<br>OfertaControlador, OfertaServicio, OfertaRepositorio"]
-            CUE["cuentas<br>Cuenta/Estudiante/Negocio/Sesion, ConsultaDeCuentasServicio"]
-            CAT["catalogos<br>CatalogoControlador, CatalogoServicio, CatalogoRepositorio"]
+            OFE["ofertas<br>OfertaControlador, OfertaServicio<br>puerto OfertaRepositorio"]
+            CUE["cuentas<br>Cuenta/Estudiante/Negocio/Sesion<br>puertos Cuenta, Estudiante, Negocio, Codigo, Sesion"]
+            CAT["catalogos<br>CatalogoControlador, CatalogoServicio<br>puerto CatalogoRepositorio"]
             SIS["sistema<br>SaludControlador"]
         end
     end
 
-    BD[("PostgreSQL (puerto 5434)<br>esquema hexagonal")]
+    subgraph PG["PostgreSQL 17 · 127.0.0.1:5435 (4 esquemas aislados, sin FK ni JOIN cruzados)"]
+        direction TB
+        S_CUE[("hexagonal_cuentas<br>catalogos, cuentas, codigo_ingreso, sesion")]
+        S_OFE[("hexagonal_ofertas<br>oferta, oferta_habilidad, oferta_tarea")]
+        S_EMP[("hexagonal_emparejamiento<br>oferta_guardada, bloque_ocupado, experiencia, trabajo_contado")]
+        S_POS[("hexagonal_postulaciones<br>postulacion, trabajo, calificacion, horario_aceptado, evento_saliente")]
+    end
 
     RC --> PE_EMP
     PC --> PE_POS
@@ -81,8 +90,11 @@ flowchart LR
     HNA --> PE_POS
     NEA --> PE_POS
 
-    J_EMP -. implementa .-> PS_EMP
-    J_POS -. implementa .-> PS_POS
+    JDBC_EMP -. implementa .-> PS_EMP
+    JDBC_POS -. implementa .-> PS_POS
+    OUTBOX -. implementa .-> PS_POS
+    OUTBOX -. guarda en la misma transacción .-> JDBC_POS
+
     COF -. implementa .-> PS_EMP
     CCU -. implementa .-> PS_EMP
     CCA -. implementa .-> PS_EMP
@@ -95,16 +107,20 @@ flowchart LR
     CPA --> CUE
     CCA --> CAT
 
-    J_EMP --> BD
-    J_POS --> BD
-    OFE --> BD
-    CUE --> BD
-    CAT --> BD
+    OFE -. usa interfaz .-> JDBC_OFE
+    CUE -. usa interfaces .-> JDBC_CUE
+    CAT -. usa interfaz .-> JDBC_CUE
+
+    JDBC_CUE --> S_CUE
+    JDBC_OFE --> S_OFE
+    JDBC_EMP --> S_EMP
+    JDBC_POS --> S_POS
+    OUTBOX --> S_POS
 
     classDef heredado stroke-dasharray: 5 5;
     class HNA,NEA,COF,GOF,CCU,CPA,CCA,OFE,CUE,CAT,SIS heredado;
 ```
 
-- **Lo convertido (línea continua):** `dominio`, `aplicacion`, `adaptador.entrada.web`, `adaptador.salida.persistencia` y `configuracion` (`ConfiguracionDeEmparejamiento`, `ConfiguracionDePostulaciones`).
-- **Lo heredado y puentes temporales (línea punteada):** `catalogos`, `cuentas` y `ofertas` siguen con estructura monolítica; `adaptador.salida.heredado` y `adaptador.entrada.heredado` los conectan sin romper las fronteras del núcleo hasta CAM-51.
-- Todas las dependencias del núcleo apuntan hacia adentro: `dominio` no importa Spring ni JDBC.
+- **Aislamiento de bases:** cada módulo tiene su propio `DataSource`, `JdbcTemplate`, `PlatformTransactionManager`, `TransactionTemplate`, `Flyway` y esquema en `ConfiguracionDeBasesRelacionales` (`camello.datos.prefijo-esquema`: `hexagonal_` en ejecución y `hexagonal_pruebas_` fijo en pruebas, aplicado en `HikariDataSource` y `Flyway`). Una prueba contra `pg_constraint` comprueba que no existe ninguna llave foránea entre esquemas activos.
+- **Reglas protegidas con ArchUnit (`DireccionDeDependenciasTest`):** `dominio` y `aplicacion` no conocen infraestructura; fuera de `adaptador.salida.persistencia` y `configuracion` nadie importa `org.springframework.jdbc`, `org.springframework.dao`, `java.sql`, `javax.sql`, `org.flywaydb`, `com.mongodb`, `org.bson` ni `org.springframework.data`; y `catalogos`, `cuentas` y `ofertas` no dependen de `adaptador.salida.persistencia`.
+- **Bandeja de salida:** `BandejaDeSalidaJdbc` guarda cada evento en `evento_saliente` dentro de la transacción de `postulaciones` y entrega de forma asíncrona hacia `ofertas` y `emparejamiento`, mientras `postular` y `aceptar` deciden con `postulaciones.tieneAceptada` y `horario_aceptado`.

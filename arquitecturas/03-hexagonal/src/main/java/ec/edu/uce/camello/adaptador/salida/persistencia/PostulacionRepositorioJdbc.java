@@ -6,6 +6,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -28,7 +29,7 @@ public class PostulacionRepositorioJdbc implements PostulacionRepositorio {
 
     private final JdbcTemplate jdbcTemplate;
 
-    public PostulacionRepositorioJdbc(JdbcTemplate jdbcTemplate) {
+    public PostulacionRepositorioJdbc(@Qualifier("jdbcPostulaciones") JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
     }
 
@@ -56,6 +57,15 @@ public class PostulacionRepositorioJdbc implements PostulacionRepositorio {
                     SELECT 1 FROM postulacion WHERE oferta_id = ? AND estudiante_id = ?
                 )
                 """, Boolean.class, ofertaId, estudianteId));
+    }
+
+    @Override
+    public boolean tieneAceptada(long ofertaId) {
+        return Boolean.TRUE.equals(jdbcTemplate.queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1 FROM postulacion WHERE oferta_id = ? AND estado = 'ACEPTADA'
+                )
+                """, Boolean.class, ofertaId));
     }
 
     @Override

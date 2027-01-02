@@ -6,5 +6,5 @@ public interface ExperienciaRepositorio {
 
     Map<String, Integer> terminadosPorCategoria(long estudianteId);
 
-    void sumarTerminado(long estudianteId, String categoria);
+    void sumarTerminado(long estudianteId, long trabajoId, String categoria);
 }

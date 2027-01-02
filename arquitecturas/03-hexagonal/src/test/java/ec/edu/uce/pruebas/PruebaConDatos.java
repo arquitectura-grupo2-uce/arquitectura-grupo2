@@ -1,31 +1,46 @@
 package ec.edu.uce.pruebas;
 
 import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
 
 import ec.edu.uce.camello.CamelloApplication;
-import ec.edu.uce.camello.dominio.cuentas.Rol;
+import ec.edu.uce.camello.cuentas.SesionRepositorio;
 import ec.edu.uce.camello.cuentas.seguridad.TokensDeSesion;
+import ec.edu.uce.camello.dominio.cuentas.Rol;
 
-/** Crea estudiantes, negocios y ofertas para una prueba. Al terminar, todo se deshace. */
+/** Crea estudiantes, negocios y ofertas para una prueba y limpia los cuatro esquemas al inicio. */
 @SpringBootTest(classes = CamelloApplication.class)
-@Transactional
+@ActiveProfiles("test")
 public abstract class PruebaConDatos {
 
     @Autowired
     protected JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    @Qualifier("jdbcOfertas")
+    protected JdbcTemplate jdbcOfertas;
+
+    @Autowired
+    @Qualifier("jdbcEmparejamiento")
+    protected JdbcTemplate jdbcEmparejamiento;
+
+    @Autowired
+    @Qualifier("jdbcPostulaciones")
+    protected JdbcTemplate jdbcPostulaciones;
+
+    @Autowired
+    private SesionRepositorio sesiones;
 
     @Autowired
     private TokensDeSesion tokens;
@@ -37,6 +52,8 @@ public abstract class PruebaConDatos {
 
     @BeforeEach
     void prepararPeticiones() {
+        ApoyoDePruebas.limpiar(
+                jdbcTemplate, jdbcOfertas, jdbcEmparejamiento, jdbcPostulaciones);
         mockMvc = MockMvcBuilders.webAppContextSetup(contexto).build();
     }
 
@@ -55,9 +72,10 @@ public abstract class PruebaConDatos {
     protected long crearADani() {
         long dani = crearCuenta(Rol.ESTUDIANTE, "Dani Paredes");
         completarPerfil(dani, List.of("Computadoras", "Páginas web", "Excel", "Bases de datos"));
-        jdbcTemplate.update("""
+        jdbcEmparejamiento.update("""
                 INSERT INTO experiencia (estudiante_id, categoria, cantidad)
                 VALUES (?, 'SOPORTE_TECNICO', 1)
+                ON CONFLICT (estudiante_id, categoria) DO UPDATE SET cantidad = 1
                 """, dani);
         return dani;
     }
@@ -117,7 +135,7 @@ public abstract class PruebaConDatos {
     private long insertarOferta(
             long negocioId, String titulo, String categoria, String tipo, String dia, String fecha,
             String desde, String hasta, String... habilidades) {
-        long oferta = jdbcTemplate.queryForObject("""
+        long ofertaId = jdbcOfertas.queryForObject("""
                 INSERT INTO oferta (
                     negocio_id, titulo, descripcion, categoria, tipo_turno, dia, fecha,
                     desde, hasta, pago_por_dia, forma_de_pago
@@ -126,23 +144,73 @@ public abstract class PruebaConDatos {
                 RETURNING id
                 """, Long.class, negocioId, titulo, categoria, tipo, dia, fecha, desde, hasta);
         for (int i = 0; i < habilidades.length; i++) {
-            jdbcTemplate.update("""
+            jdbcOfertas.update("""
                     INSERT INTO oferta_habilidad (oferta_id, habilidad, orden) VALUES (?, ?, ?)
-                    """, oferta, habilidades[i], i + 1);
+                    """, ofertaId, habilidades[i], i + 1);
         }
-        return oferta;
+        return ofertaId;
     }
 
-    /** Devuelve la cabecera Authorization de una sesión abierta para esa cuenta. */
+    protected void cerrarOfertaEnBase(long ofertaId) {
+        jdbcOfertas.update("UPDATE oferta SET estado = 'CERRADA' WHERE id = ?", ofertaId);
+    }
+
+    protected void cerrarTodasLasOfertasEnBase() {
+        jdbcOfertas.update("UPDATE oferta SET estado = 'CERRADA'");
+    }
+
+    protected String estadoDeOfertaEnBase(long ofertaId) {
+        return jdbcOfertas.queryForList("SELECT estado FROM oferta WHERE id = ?", String.class, ofertaId)
+                .stream().findFirst().orElse(null);
+    }
+
+    protected String fotoDeOfertaEnBase(long ofertaId) {
+        List<String> resultados = jdbcOfertas.queryForList(
+                "SELECT foto_url FROM oferta WHERE id = ?", String.class, ofertaId);
+        return resultados.isEmpty() ? null : resultados.getFirst();
+    }
+
+    protected long contarOfertasDeNegocio(long negocioId) {
+        Long total = jdbcOfertas.queryForObject(
+                "SELECT count(*) FROM oferta WHERE negocio_id = ?", Long.class, negocioId);
+        return total == null ? 0L : total;
+    }
+
+    protected List<String> habilidadesDeOfertaEnBase(long ofertaId) {
+        return jdbcOfertas.queryForList("""
+                SELECT habilidad FROM oferta_habilidad WHERE oferta_id = ? ORDER BY orden
+                """, String.class, ofertaId);
+    }
+
+    protected List<String> tareasDeOfertaEnBase(long ofertaId) {
+        return jdbcOfertas.queryForList("""
+                SELECT descripcion FROM oferta_tarea WHERE oferta_id = ? ORDER BY orden
+                """, String.class, ofertaId);
+    }
+
+    protected int contarBloquesOcupados(long estudianteId) {
+        Integer total = jdbcEmparejamiento.queryForObject(
+                "SELECT count(*) FROM bloque_ocupado WHERE estudiante_id = ?", Integer.class, estudianteId);
+        return total == null ? 0 : total;
+    }
+
+    protected int experienciaEnBase(long estudianteId, String categoria) {
+        return jdbcEmparejamiento.queryForList("""
+                SELECT cantidad FROM experiencia WHERE estudiante_id = ? AND categoria = ?
+                """, Integer.class, estudianteId, categoria)
+                .stream().findFirst().orElse(0);
+    }
+
+    /** Devuelve la cabecera Authorization de una sesión abierta en PostgreSQL para esa cuenta. */
     protected String sesionDe(long cuentaId, Rol rol) {
         Instant ahora = Instant.now();
-        long sesionId = jdbcTemplate.queryForObject("""
-                INSERT INTO sesion (cuenta_id, token_renovacion_hash, creada_en, vence_en)
-                VALUES (?, ?, ?, ?)
-                RETURNING id
-                """, Long.class, cuentaId, UUID.randomUUID().toString(),
-                OffsetDateTime.ofInstant(ahora, ZoneOffset.UTC),
-                OffsetDateTime.ofInstant(ahora.plusSeconds(3600), ZoneOffset.UTC));
+        long sesionId = sesiones.reservarId();
+        sesiones.crear(
+                sesionId,
+                cuentaId,
+                UUID.randomUUID().toString(),
+                ahora,
+                ahora.plusSeconds(3600));
         return "Bearer " + tokens.emitirAcceso(cuentaId, sesionId, rol, ahora).token();
     }
 }

@@ -8,5 +8,7 @@ public interface ReservarHorario {
 
     void ocuparHorario(long estudianteId, long trabajoId, Oferta oferta);
 
+    void liberarHorario(long trabajoId);
+
     void registrarTrabajoTerminado(long estudianteId, long trabajoId, String categoria);
 }
