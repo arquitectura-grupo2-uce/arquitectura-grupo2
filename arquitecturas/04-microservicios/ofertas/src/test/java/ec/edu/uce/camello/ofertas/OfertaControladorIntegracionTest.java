@@ -315,6 +315,257 @@ class OfertaControladorIntegracionTest extends PruebaOfertasBase {
                 .andExpect(jsonPath("$.total").value(0));
     }
 
+    @Test
+    void listaMisOfertasDeLaMasNuevaALaMasAntiguaConLaCerradaYPaginadas() throws Exception {
+        long negocio = 70L;
+        registrarNegocio(negocio, "Librería El Portal", "La Floresta");
+        String sesion = sesion(negocio, Rol.EMPLEADOR);
+        long primera = publicar(sesion, ofertaValida());
+        Map<String, Object> segunda = ofertaValida();
+        segunda.put("titulo", "Inventario del local");
+        segunda.put("categoria", "INVENTARIO");
+        long idSegunda = publicar(sesion, segunda);
+        Map<String, Object> tercera = ofertaValida();
+        tercera.put("titulo", "Fotos para redes");
+        tercera.put("categoria", "FOTO_Y_REDES");
+        long idTercera = publicar(sesion, tercera);
+        jdbcTemplate.update("UPDATE oferta SET estado = 'CERRADA' WHERE id = ?", idSegunda);
+
+        long otroNegocio = 71L;
+        registrarNegocio(otroNegocio, "Cafetería Central", "La Gasca");
+        long deOtro = publicar(sesion(otroNegocio, Rol.EMPLEADOR), ofertaValida());
+
+        mockMvc.perform(get("/ofertas/mias").header("Authorization", sesion))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pagina").value(0))
+                .andExpect(jsonPath("$.tamano").value(20))
+                .andExpect(jsonPath("$.total").value(3))
+                .andExpect(jsonPath("$.elementos[*].id").value(contains(
+                        (int) idTercera, (int) idSegunda, (int) primera)))
+                .andExpect(jsonPath("$.elementos[1].estado").value("CERRADA"))
+                .andExpect(jsonPath("$.elementos[0].estado").value("PUBLICADA"))
+                .andExpect(jsonPath("$.elementos[0].nombreNegocio").value("Librería El Portal"))
+                .andExpect(jsonPath("$.elementos[0].barrio").value("La Floresta"))
+                .andExpect(jsonPath("$.elementos[*].id").value(org.hamcrest.Matchers.not(
+                        org.hamcrest.Matchers.hasItem((int) deOtro))));
+
+        mockMvc.perform(get("/ofertas/mias").header("Authorization", sesion)
+                        .param("pagina", "0").param("tamano", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pagina").value(0))
+                .andExpect(jsonPath("$.tamano").value(2))
+                .andExpect(jsonPath("$.total").value(3))
+                .andExpect(jsonPath("$.elementos[*].id").value(contains((int) idTercera, (int) idSegunda)));
+        mockMvc.perform(get("/ofertas/mias").header("Authorization", sesion)
+                        .param("pagina", "1").param("tamano", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pagina").value(1))
+                .andExpect(jsonPath("$.total").value(3))
+                .andExpect(jsonPath("$.elementos[*].id").value(contains((int) primera)));
+        mockMvc.perform(get("/ofertas/mias").header("Authorization", sesion)
+                        .param("pagina", "2").param("tamano", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(3))
+                .andExpect(jsonPath("$.elementos").isEmpty());
+
+        mockMvc.perform(get("/ofertas/mias").header("Authorization", sesion).param("pagina", "-1"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.codigo").value("DATOS_INVALIDOS"))
+                .andExpect(jsonPath("$.campos[*].campo").value(contains("pagina")));
+        mockMvc.perform(get("/ofertas/mias").header("Authorization", sesion).param("tamano", "0"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos[*].campo").value(contains("tamano")));
+        mockMvc.perform(get("/ofertas/mias").header("Authorization", sesion).param("tamano", "51"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos[*].campo").value(contains("tamano")));
+        mockMvc.perform(get("/ofertas/mias").header("Authorization", sesion).param("pagina", "abc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos[*].campo").value(contains("pagina")));
+
+        long vacio = 72L;
+        registrarNegocio(vacio, "Minimarket Sol", "Miraflores");
+        mockMvc.perform(get("/ofertas/mias").header("Authorization", sesion(vacio, Rol.EMPLEADOR)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(0))
+                .andExpect(jsonPath("$.elementos").isEmpty());
+    }
+
+    @Test
+    void cualquierCuentaAutenticadaVeUnaOfertaAunqueEsteCerrada() throws Exception {
+        long negocio = 70L;
+        registrarNegocio(negocio, "Librería El Portal", "La Floresta");
+        long oferta = publicar(sesion(negocio, Rol.EMPLEADOR), ofertaValida());
+        long estudiante = 10L;
+        registrarEstudiante(estudiante);
+        String sesionEstudiante = sesion(estudiante, Rol.ESTUDIANTE);
+
+        mockMvc.perform(get("/ofertas/{ofertaId}", oferta).header("Authorization", sesionEstudiante))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value((int) oferta))
+                .andExpect(jsonPath("$.estado").value("PUBLICADA"))
+                .andExpect(jsonPath("$.nombreNegocio").value("Librería El Portal"))
+                .andExpect(jsonPath("$.barrio").value("La Floresta"))
+                .andExpect(jsonPath("$.fotoUrl").value(nullValue()))
+                .andExpect(jsonPath("$.turno.dia").value("MARTES"));
+
+        jdbcTemplate.update("UPDATE oferta SET estado = 'CERRADA' WHERE id = ?", oferta);
+        mockMvc.perform(get("/ofertas/{ofertaId}", oferta).header("Authorization", sesionEstudiante))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("CERRADA"));
+
+        mockMvc.perform(get("/ofertas/{ofertaId}", oferta))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.codigo").value("SIN_SESION"));
+        mockMvc.perform(get("/ofertas/{ofertaId}", 999999999).header("Authorization", sesionEstudiante))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.codigo").value("NO_EXISTE"));
+    }
+
+    @Test
+    void soloElDuenoPoneOCambiaLaFotoConPrefijoDeOfertasYSeBorraLaAnterior() throws Exception {
+        long negocio = 70L;
+        registrarNegocio(negocio, "Librería El Portal", "La Floresta");
+        String sesion = sesion(negocio, Rol.EMPLEADOR);
+        long oferta = publicar(sesion, ofertaValida());
+
+        MvcResult conPng = subirFoto(sesion, oferta, "foto.png", "image/png", FOTO_PNG)
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.id").value((int) oferta))
+                .andExpect(jsonPath("$.nombreNegocio").value("Librería El Portal"))
+                .andExpect(jsonPath("$.estado").value("PUBLICADA"))
+                .andReturn();
+        String fotoPng = JSON.readTree(
+                conPng.getResponse().getContentAsString(StandardCharsets.UTF_8)).get("fotoUrl").asString();
+        assertThat(fotoPng).matches(FOTO_URL);
+        assertThat(fotoPng).endsWith(".png");
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT foto_url FROM oferta WHERE id = ?", String.class, oferta)).isEqualTo(fotoPng);
+        Path archivoPng = FOTOS.resolve(fotoPng.substring(AlmacenDeFotosLocal.PREFIJO_PUBLICO.length()));
+        assertThat(archivoPng).exists().hasBinaryContent(FOTO_PNG);
+
+        MvcResult conJpg = subirFoto(sesion, oferta, "cambiada.jpg", "image/jpeg", FOTO_JPG)
+                .andExpect(status().isOk())
+                .andReturn();
+        String fotoJpg = JSON.readTree(
+                conJpg.getResponse().getContentAsString(StandardCharsets.UTF_8)).get("fotoUrl").asString();
+        assertThat(fotoJpg).matches(FOTO_URL);
+        assertThat(fotoJpg).endsWith(".jpg");
+        assertThat(fotoJpg).isNotEqualTo(fotoPng);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT foto_url FROM oferta WHERE id = ?", String.class, oferta)).isEqualTo(fotoJpg);
+        Path archivoJpg = FOTOS.resolve(fotoJpg.substring(AlmacenDeFotosLocal.PREFIJO_PUBLICO.length()));
+        assertThat(archivoJpg).exists().hasBinaryContent(FOTO_JPG);
+        assertThat(archivoPng).doesNotExist();
+
+        mockMvc.perform(get(fotoJpg))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes(FOTO_JPG));
+        mockMvc.perform(get("/ofertas/{ofertaId}", oferta).header("Authorization", sesion))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fotoUrl").value(fotoJpg));
+
+        Files.deleteIfExists(archivoJpg);
+    }
+
+    @Test
+    void rechazaCambiosDeFotoAjenosSinSesionODeOfertasQueNoExisten() throws Exception {
+        long negocio = 70L;
+        registrarNegocio(negocio, "Librería El Portal", "La Floresta");
+        String sesion = sesion(negocio, Rol.EMPLEADOR);
+        long oferta = publicar(sesion, ofertaValida());
+        long otroNegocio = 71L;
+        registrarNegocio(otroNegocio, "Cafetería Central", "La Gasca");
+        String sesionOtro = sesion(otroNegocio, Rol.EMPLEADOR);
+        long estudiante = 10L;
+        registrarEstudiante(estudiante);
+        String sesionEstudiante = sesion(estudiante, Rol.ESTUDIANTE);
+        String sesionForjada = sesion(estudiante, Rol.EMPLEADOR);
+
+        int fotosAntes = contarFotos();
+
+        subirFoto(null, oferta, "foto.png", "image/png", FOTO_PNG)
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.codigo").value("SIN_SESION"));
+        subirFoto(sesionEstudiante, oferta, "foto.png", "image/png", FOTO_PNG)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.codigo").value("SIN_PERMISO"));
+        subirFoto(sesionForjada, oferta, "foto.png", "image/png", FOTO_PNG)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.codigo").value("SIN_PERMISO"));
+        subirFoto(sesionOtro, oferta, "foto.png", "image/png", FOTO_PNG)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.codigo").value("SIN_PERMISO"));
+        subirFoto(sesion, 999999999, "foto.png", "image/png", FOTO_PNG)
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.codigo").value("NO_EXISTE"));
+
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT foto_url FROM oferta WHERE id = ?", String.class, oferta)).isNull();
+        assertThat(contarFotos()).isEqualTo(fotosAntes);
+    }
+
+    @Test
+    void rechazaArchivosQueNoSonImagenesOVacianOPesanDemasiado() throws Exception {
+        long negocio = 70L;
+        registrarNegocio(negocio, "Librería El Portal", "La Floresta");
+        String sesion = sesion(negocio, Rol.EMPLEADOR);
+        long oferta = publicar(sesion, ofertaValida());
+
+        MvcResult inicial = subirFoto(sesion, oferta, "foto.png", "image/png", FOTO_PNG)
+                .andExpect(status().isOk())
+                .andReturn();
+        String fotoInicial = JSON.readTree(
+                inicial.getResponse().getContentAsString(StandardCharsets.UTF_8)).get("fotoUrl").asString();
+        Path archivoInicial = FOTOS.resolve(fotoInicial.substring(AlmacenDeFotosLocal.PREFIJO_PUBLICO.length()));
+
+        byte[] texto = "esto no es una imagen".getBytes(StandardCharsets.UTF_8);
+        subirFoto(sesion, oferta, "falsa.png", "image/png", texto)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.codigo").value("DATOS_INVALIDOS"))
+                .andExpect(jsonPath("$.campos[0].campo").value("foto"))
+                .andExpect(jsonPath("$.campos[0].mensaje").value("La foto debe ser JPG o PNG."));
+        subirFoto(sesion, oferta, "foto.pdf", "application/pdf", FOTO_PNG)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos[0].campo").value("foto"))
+                .andExpect(jsonPath("$.campos[0].mensaje").value("La foto debe ser JPG o PNG."));
+        subirFoto(sesion, oferta, "vacia.png", "image/png", new byte[0])
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos[0].campo").value("foto"))
+                .andExpect(jsonPath("$.campos[0].mensaje").value("Sube una foto de la oferta."));
+
+        byte[] pesada = new byte[(int) ReglasDeOferta.PESO_MAXIMO_FOTO + 1];
+        subirFoto(sesion, oferta, "grande.png", "image/png", pesada)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos[0].campo").value("foto"))
+                .andExpect(jsonPath("$.campos[0].mensaje").value("La foto pesa más de 5 MB."));
+
+        MockMultipartHttpServletRequestBuilder sinFoto = multipart("/ofertas/{ofertaId}/foto", oferta);
+        sinFoto.with(peticion -> {
+            peticion.setMethod("PUT");
+            return peticion;
+        });
+        mockMvc.perform(sinFoto.header("Authorization", sesion))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos[0].campo").value("foto"))
+                .andExpect(jsonPath("$.campos[0].mensaje").value("Sube una foto de la oferta."));
+
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT foto_url FROM oferta WHERE id = ?", String.class, oferta)).isEqualTo(fotoInicial);
+        assertThat(archivoInicial).exists().hasBinaryContent(FOTO_PNG);
+        Files.deleteIfExists(archivoInicial);
+    }
+
+    private long publicar(String sesion, Map<String, Object> cuerpo) throws Exception {
+        MvcResult resultado = mockMvc.perform(post("/ofertas")
+                        .header("Authorization", sesion)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(JSON.writeValueAsString(cuerpo)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return JSON.readTree(
+                resultado.getResponse().getContentAsString(StandardCharsets.UTF_8)).get("id").asLong();
+    }
 
     private ResultActions subirFoto(
             String sesion, long ofertaId, String nombre, String tipo, byte[] contenido) throws Exception {
