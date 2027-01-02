@@ -20,6 +20,7 @@ const estudianteInicial = structuredClone(estado.estudiante)
 const empleadorInicial = structuredClone(estado.empleador)
 
 afterEach(() => {
+  elegirArquitectura('ejemplos')
   estado.estudiante = structuredClone(estudianteInicial)
   estado.empleador = structuredClone(empleadorInicial)
 })
@@ -27,7 +28,6 @@ afterEach(() => {
 test('en la entrada se elige qué arquitectura responde', () => {
   elegirArquitectura('hexagonal')
   const pagina = renderToStaticMarkup(<Cuentas />)
-  elegirArquitectura('ejemplos')
 
   expect(pagina).toContain('<option value="hexagonal" selected="">Hexagonal</option>')
   expect(pagina).toContain('Monolito modular')

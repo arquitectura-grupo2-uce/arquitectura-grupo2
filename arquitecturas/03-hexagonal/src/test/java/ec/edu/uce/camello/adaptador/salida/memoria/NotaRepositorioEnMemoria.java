@@ -53,8 +53,13 @@ public class NotaRepositorioEnMemoria implements NotaRepositorio {
         trabajos.delEstudiante(estudianteId).stream()
                 .filter(trabajo -> trabajo.estado() == EstadoDeTrabajo.TERMINADO)
                 .sorted(Comparator.comparing(TrabajoGuardado::terminadoEn).reversed())
-                .forEach(trabajo -> notas.put(trabajo.ofertaId(), promedioDe(
-                        calificaciones.visiblesDelTrabajo(trabajo.id(), Rol.EMPLEADOR))));
+                .forEach(trabajo -> {
+                    // No sirve putIfAbsent: si el más nuevo aún no tiene nota, tomaría la de uno anterior.
+                    if (!notas.containsKey(trabajo.ofertaId())) {
+                        notas.put(trabajo.ofertaId(), promedioDe(
+                                calificaciones.visiblesDelTrabajo(trabajo.id(), Rol.EMPLEADOR)));
+                    }
+                });
         return notas;
     }
 

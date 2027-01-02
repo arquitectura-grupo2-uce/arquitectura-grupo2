@@ -44,7 +44,11 @@ public class CuentasEnMemoria implements ConsultaDeCuentas, ConsultaDeParticipan
 
     @Override
     public Rol buscarRol(long cuentaId) {
-        return postulantes.containsKey(cuentaId) ? Rol.ESTUDIANTE : Rol.EMPLEADOR;
+        if (postulantes.containsKey(cuentaId)) {
+            return Rol.ESTUDIANTE;
+        }
+        exigir(direcciones.get(cuentaId));
+        return Rol.EMPLEADOR;
     }
 
     private static <T> T exigir(T dato) {
