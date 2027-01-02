@@ -34,9 +34,15 @@ docker compose -f arquitecturas/02-monolito-modular/compose.yaml exec -T base-da
 
 ### Hexagonal
 
-La hexagonal no usa `datos-ejemplo.sql`: tiene tres motores y sus datos de ejemplo están repartidos por módulo en [`arquitecturas/03-hexagonal/bases/datos/`](../arquitecturas/03-hexagonal/bases/datos/) (`cuentas.sql`, `postulaciones.sql`, `ofertas.js` y `emparejamiento.js`). El compose los carga automáticamente al primer arranque (`docker compose up -d` en `arquitecturas/03-hexagonal`); repetirlo no los duplica.
+Con el entorno levantado y las migraciones aplicadas (`docker compose up -d --build --wait` en `arquitecturas/03-hexagonal`), ejecuta desde la raíz del repositorio. El `SET search_path` hace que las tablas se busquen en `hexagonal_cuentas`, `hexagonal_ofertas`, `hexagonal_emparejamiento` y `hexagonal_postulaciones`, y el segundo archivo copia el horario ocupado a `horario_aceptado` sin duplicar datos al repetirse:
 
-Los comandos de monolítica y modular usan los valores por defecto de `.env.example`; si cambiaste `BD_USUARIO` o `BD_NOMBRE`, usa esos valores.
+```powershell
+docker compose -f arquitecturas/03-hexagonal/compose.yaml cp datos/datos-ejemplo.sql base-datos:/tmp/datos-ejemplo.sql
+docker compose -f arquitecturas/03-hexagonal/compose.yaml cp arquitecturas/03-hexagonal/cargar-horario-aceptado.sql base-datos:/tmp/cargar-horario-aceptado.sql
+docker compose -f arquitecturas/03-hexagonal/compose.yaml exec -T base-datos psql -U camello -d camello -v ON_ERROR_STOP=1 -c "SET search_path TO hexagonal_cuentas, hexagonal_ofertas, hexagonal_emparejamiento, hexagonal_postulaciones;" -f /tmp/datos-ejemplo.sql -f /tmp/cargar-horario-aceptado.sql
+```
+
+Los comandos de las tres arquitecturas usan los valores por defecto de `.env.example`; si cambiaste `BD_USUARIO` o `BD_NOMBRE`, usa esos valores.
 
 ## Reglas
 
