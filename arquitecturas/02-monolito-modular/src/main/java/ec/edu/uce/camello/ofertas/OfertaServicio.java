@@ -16,35 +16,31 @@ import org.springframework.transaction.annotation.Transactional;
 
 import ec.edu.uce.camello.catalogos.CatalogoServicio;
 import ec.edu.uce.camello.catalogos.Catalogos;
-import ec.edu.uce.camello.cuentas.AlmacenDeFotos;
 import ec.edu.uce.camello.cuentas.ArchivoDeFoto;
-import ec.edu.uce.camello.cuentas.ConsultaDeCuentasServicio;
+import ec.edu.uce.camello.cuentas.CuentasApi;
 import ec.edu.uce.camello.cuentas.DatosDelLocal;
 import ec.edu.uce.camello.cuentas.dominio.Rol;
 import ec.edu.uce.camello.errores.CodigoDeError;
 import ec.edu.uce.camello.errores.ErrorDeNegocio;
 
 @Service
-public class OfertaServicio {
+class OfertaServicio implements OfertasApi {
 
     private static final ZoneId HORA_OFICIAL = ZoneId.of("America/Guayaquil");
 
     private final OfertaRepositorio ofertas;
-    private final ConsultaDeCuentasServicio cuentas;
+    private final CuentasApi cuentas;
     private final CatalogoServicio catalogos;
-    private final AlmacenDeFotos fotos;
     private final Clock reloj;
 
     public OfertaServicio(
             OfertaRepositorio ofertas,
-            ConsultaDeCuentasServicio cuentas,
+            CuentasApi cuentas,
             CatalogoServicio catalogos,
-            AlmacenDeFotos fotos,
             Clock reloj) {
         this.ofertas = ofertas;
         this.cuentas = cuentas;
         this.catalogos = catalogos;
-        this.fotos = fotos;
         this.reloj = reloj;
     }
 
@@ -91,17 +87,18 @@ public class OfertaServicio {
                 archivo == null ? null : archivo.tipoContenido(),
                 archivo == null ? 0 : archivo.pesoEnBytes(),
                 archivo == null ? null : archivo.contenido());
-        String nuevaFotoUrl = fotos.guardar(archivo.contenido(), extension);
+        String nuevaFotoUrl = cuentas.guardarFoto(archivo.contenido(), extension);
         try {
             ofertas.actualizarFoto(ofertaId, nuevaFotoUrl);
         } catch (RuntimeException error) {
-            fotos.eliminar(nuevaFotoUrl);
+            cuentas.eliminarFoto(nuevaFotoUrl);
             throw error;
         }
-        fotos.eliminar(oferta.fotoUrl());
+        cuentas.eliminarFoto(oferta.fotoUrl());
         return oferta.conFoto(nuevaFotoUrl);
     }
 
+    @Override
     public List<Oferta> consultarPublicadas() {
         Map<Long, DatosDelLocal> locales = cuentas.consultarLocales();
         return ofertas.consultarPublicadas().stream()
@@ -110,6 +107,7 @@ public class OfertaServicio {
                 .toList();
     }
 
+    @Override
     public Oferta buscarOferta(long ofertaId) {
         Map<Long, DatosDelLocal> locales = cuentas.consultarLocales();
         return ofertas.buscarPorId(ofertaId)
@@ -119,26 +117,30 @@ public class OfertaServicio {
                         CodigoDeError.NO_EXISTE, "No encontramos lo que buscas."));
     }
 
+    @Override
     public Map<Long, Oferta> buscarOfertas(Collection<Long> ofertaIds) {
         Map<Long, DatosDelLocal> locales = cuentas.consultarLocales();
         return ofertas.buscarPorIds(ofertaIds).stream()
                 .collect(toMap(Oferta::id, oferta -> completar(oferta, locales)));
     }
 
+    @Override
     public List<Long> idsDelNegocio(long negocioId) {
         return ofertas.idsDelNegocio(negocioId);
     }
 
-    /** Se usa dentro de una transacción: nadie más cambia la oferta hasta que termine. */
+    @Override
     public Oferta buscarOfertaParaCambiar(long ofertaId) {
         ofertas.bloquear(ofertaId);
         return buscarOferta(ofertaId);
     }
 
+    @Override
     public void cerrarOferta(long ofertaId) {
         ofertas.cambiarEstado(ofertaId, Oferta.CERRADA);
     }
 
+    @Override
     public void reabrirOferta(long ofertaId) {
         ofertas.cambiarEstado(ofertaId, Oferta.PUBLICADA);
     }

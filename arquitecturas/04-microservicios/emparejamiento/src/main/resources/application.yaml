@@ -1,0 +1,42 @@
+spring:
+  application:
+    name: camello-emparejamiento
+  config:
+    import: optional:file:.env[.properties]
+  datasource:
+    url: jdbc:postgresql://${BD_HOST:localhost}:${BD_PUERTO}/${BD_NOMBRE:emparejamiento}
+    username: ${BD_USUARIO:emparejamiento}
+    password: ${BD_CLAVE:emparejamiento}
+  flyway:
+    enabled: true
+  jackson:
+    deserialization:
+      accept-float-as-int: false
+
+server:
+  port: ${PUERTO:8087}
+  servlet:
+    context-path: /v1
+
+camello:
+  cuentas:
+    # Mismo secreto que usa Cuentas para firmar los JWT de acceso.
+    secreto: ${CUENTAS_SECRETO}
+  web:
+    origenes: ${ORIGENES_WEB:http://localhost:5173,http://127.0.0.1:5173}
+  servicios:
+    cuentas:
+      url: ${CUENTAS_URL:http://localhost:8085}
+    ofertas:
+      url: ${OFERTAS_URL:http://localhost:8086}
+    tiempo-conexion-ms: ${SERVICIOS_TIEMPO_CONEXION_MS:1500}
+    tiempo-lectura-ms: ${SERVICIOS_TIEMPO_LECTURA_MS:3000}
+  eventos:
+    habilitado: ${EVENTOS_HABILITADOS:true}
+    exchange: camello.eventos
+    cola: emparejamiento.eventos
+    host: ${RABBIT_HOST:localhost}
+    puerto: ${RABBIT_PUERTO:5672}
+    usuario: ${RABBIT_USUARIO:camello}
+    clave: ${RABBIT_CLAVE:camello}
+    reintento-ms: ${RABBIT_REINTENTO_MS:3000}

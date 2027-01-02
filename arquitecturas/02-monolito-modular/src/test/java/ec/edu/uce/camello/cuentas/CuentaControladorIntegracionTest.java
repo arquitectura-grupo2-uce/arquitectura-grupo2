@@ -62,20 +62,20 @@ class CuentaControladorIntegracionTest extends IntegracionDeCuentasBase {
         assertThat(leerUltimoCodigo(correo)).matches("\\d{4}");
 
         assertThat(jdbc.queryForObject(
-                "SELECT rol FROM cuenta WHERE id = ?", String.class, id)).isEqualTo("ESTUDIANTE");
+                "SELECT rol FROM cuentas.cuenta WHERE id = ?", String.class, id)).isEqualTo("ESTUDIANTE");
         assertThat(jdbc.queryForObject(
-                "SELECT nombre FROM cuenta WHERE id = ?", String.class, id)).isEqualTo("Ana Pérez");
+                "SELECT nombre FROM cuentas.cuenta WHERE id = ?", String.class, id)).isEqualTo("Ana Pérez");
         assertThat(jdbc.queryForObject(
-                "SELECT correo FROM cuenta WHERE id = ?", String.class, id)).isEqualTo(correo);
+                "SELECT correo FROM cuentas.cuenta WHERE id = ?", String.class, id)).isEqualTo(correo);
         assertThat(jdbc.queryForObject(
-                "SELECT correo_verificado FROM cuenta WHERE id = ?", Boolean.class, id)).isFalse();
+                "SELECT correo_verificado FROM cuentas.cuenta WHERE id = ?", Boolean.class, id)).isFalse();
         assertThat(jdbc.queryForObject(
-                "SELECT count(*) FROM estudiante WHERE cuenta_id = ?", Integer.class, id)).isEqualTo(1);
+                "SELECT count(*) FROM cuentas.estudiante WHERE cuenta_id = ?", Integer.class, id)).isEqualTo(1);
         assertThat(jdbc.queryForObject(
-                "SELECT count(*) FROM negocio WHERE cuenta_id = ?", Integer.class, id)).isZero();
+                "SELECT count(*) FROM cuentas.negocio WHERE cuenta_id = ?", Integer.class, id)).isZero();
 
         String fotoUrl = jdbc.queryForObject(
-                "SELECT foto_url FROM cuenta WHERE id = ?", String.class, id);
+                "SELECT foto_url FROM cuentas.cuenta WHERE id = ?", String.class, id);
         assertThat(fotoUrl).matches("/fotos/[0-9a-f\\-]{36}\\.png");
         Path archivoFoto = FOTOS.resolve(fotoUrl.substring("/fotos/".length()));
         assertThat(archivoFoto).exists();
@@ -85,18 +85,18 @@ class CuentaControladorIntegracionTest extends IntegracionDeCuentasBase {
 
         String codigo = leerUltimoCodigo(correo);
         assertThat(jdbc.queryForObject(
-                "SELECT codigo_hash FROM codigo_ingreso WHERE cuenta_id = ?", String.class, id))
+                "SELECT codigo_hash FROM cuentas.codigo_ingreso WHERE cuenta_id = ?", String.class, id))
                 .matches("[0-9a-f]{64}")
                 .isNotEqualTo(codigo);
         assertThat(jdbc.queryForObject(
-                "SELECT count(*) FROM codigo_ingreso WHERE cuenta_id = ?", Integer.class, id)).isEqualTo(1);
-        assertThat(instante("SELECT creado_en FROM codigo_ingreso WHERE cuenta_id = ?", id))
+                "SELECT count(*) FROM cuentas.codigo_ingreso WHERE cuenta_id = ?", Integer.class, id)).isEqualTo(1);
+        assertThat(instante("SELECT creado_en FROM cuentas.codigo_ingreso WHERE cuenta_id = ?", id))
                 .isEqualTo(INICIO);
-        assertThat(instante("SELECT vence_en FROM codigo_ingreso WHERE cuenta_id = ?", id))
+        assertThat(instante("SELECT vence_en FROM cuentas.codigo_ingreso WHERE cuenta_id = ?", id))
                 .isEqualTo(INICIO.plus(Duration.ofMinutes(10)));
         assertThat(jdbc.queryForObject(
-                "SELECT intentos_fallidos FROM codigo_ingreso WHERE cuenta_id = ?", Integer.class, id)).isZero();
-        assertThat(instante("SELECT usado_en FROM codigo_ingreso WHERE cuenta_id = ?", id)).isNull();
+                "SELECT intentos_fallidos FROM cuentas.codigo_ingreso WHERE cuenta_id = ?", Integer.class, id)).isZero();
+        assertThat(instante("SELECT usado_en FROM cuentas.codigo_ingreso WHERE cuenta_id = ?", id)).isNull();
     }
 
     @Test
@@ -117,11 +117,11 @@ class CuentaControladorIntegracionTest extends IntegracionDeCuentasBase {
         assertThat(id).isPositive();
         assertThat(contarFotos()).isEqualTo(fotosAntes + 1);
         assertThat(jdbc.queryForObject(
-                "SELECT count(*) FROM negocio WHERE cuenta_id = ?", Integer.class, id)).isEqualTo(1);
+                "SELECT count(*) FROM cuentas.negocio WHERE cuenta_id = ?", Integer.class, id)).isEqualTo(1);
         assertThat(jdbc.queryForObject(
-                "SELECT count(*) FROM estudiante WHERE cuenta_id = ?", Integer.class, id)).isZero();
+                "SELECT count(*) FROM cuentas.estudiante WHERE cuenta_id = ?", Integer.class, id)).isZero();
         assertThat(jdbc.queryForObject(
-                "SELECT foto_url FROM cuenta WHERE id = ?", String.class, id)).endsWith(".jpg");
+                "SELECT foto_url FROM cuentas.cuenta WHERE id = ?", String.class, id)).endsWith(".jpg");
         assertThat(contarCorreos(correo)).isEqualTo(1);
         assertThat(leerUltimoCodigo(correo)).matches("\\d{4}");
     }
@@ -257,7 +257,7 @@ class CuentaControladorIntegracionTest extends IntegracionDeCuentasBase {
     void rechazaElCaracterNuloEnNombreYCorreoSinCrearLaCuenta() throws Exception {
         String correo = nuevoCorreoEstudiante();
         int fotosAntes = contarFotos();
-        int cuentasAntes = jdbc.queryForObject("SELECT count(*) FROM cuenta", Integer.class);
+        int cuentasAntes = jdbc.queryForObject("SELECT count(*) FROM cuentas.cuenta", Integer.class);
         String nulo = "\0";
 
         mockMvc.perform(registro(
@@ -281,7 +281,7 @@ class CuentaControladorIntegracionTest extends IntegracionDeCuentasBase {
                 .andExpect(jsonPath("$.codigo").value("DATOS_INVALIDOS"))
                 .andExpect(jsonPath("$.campos[0].campo").value("correo"))
                 .andExpect(jsonPath("$.campos[0].mensaje").value("Revisa tu correo."));
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM cuenta", Integer.class))
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM cuentas.cuenta", Integer.class))
                 .isEqualTo(cuentasAntes);
         assertThat(contarFotos()).isEqualTo(fotosAntes);
 
@@ -324,7 +324,7 @@ class CuentaControladorIntegracionTest extends IntegracionDeCuentasBase {
         assertThat(contarFotos()).isEqualTo(fotosDespuesDelPrimero);
         assertThat(contarCorreos(correo)).isEqualTo(1);
         assertThat(jdbc.queryForObject(
-                "SELECT count(*) FROM codigo_ingreso WHERE cuenta_id = ?", Integer.class, id)).isEqualTo(1);
+                "SELECT count(*) FROM cuentas.codigo_ingreso WHERE cuenta_id = ?", Integer.class, id)).isEqualTo(1);
     }
 
     @Test
@@ -385,13 +385,13 @@ class CuentaControladorIntegracionTest extends IntegracionDeCuentasBase {
         assertThat(contarCorreos(correo)).isGreaterThanOrEqualTo(2);
 
         assertThat(jdbc.queryForObject(
-                "SELECT count(*) FROM codigo_ingreso WHERE cuenta_id = ?", Integer.class, id))
+                "SELECT count(*) FROM cuentas.codigo_ingreso WHERE cuenta_id = ?", Integer.class, id))
                 .isGreaterThanOrEqualTo(2);
         assertThat(jdbc.queryForObject(
-                "SELECT count(*) FROM codigo_ingreso WHERE cuenta_id = ? AND usado_en IS NULL",
+                "SELECT count(*) FROM cuentas.codigo_ingreso WHERE cuenta_id = ? AND usado_en IS NULL",
                 Integer.class, id)).isEqualTo(1);
         assertThat(instante(
-                "SELECT usado_en FROM codigo_ingreso WHERE cuenta_id = ? ORDER BY id LIMIT 1", id))
+                "SELECT usado_en FROM cuentas.codigo_ingreso WHERE cuenta_id = ? ORDER BY id LIMIT 1", id))
                 .isEqualTo(INICIO);
 
         mockMvc.perform(post("/sesiones")

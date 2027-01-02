@@ -8,14 +8,14 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import ec.edu.uce.camello.cuentas.ConsultaDeCuentasServicio;
+import ec.edu.uce.camello.cuentas.CuentasApi;
 import ec.edu.uce.camello.cuentas.DatosDelPostulante;
 import ec.edu.uce.camello.emparejamiento.EmparejamientoApi;
 import ec.edu.uce.camello.emparejamiento.Recomendacion;
 import ec.edu.uce.camello.errores.CodigoDeError;
 import ec.edu.uce.camello.errores.ErrorDeNegocio;
 import ec.edu.uce.camello.ofertas.Oferta;
-import ec.edu.uce.camello.ofertas.OfertaServicio;
+import ec.edu.uce.camello.ofertas.OfertasApi;
 
 @Service
 class PostulacionServicio {
@@ -23,17 +23,17 @@ class PostulacionServicio {
     private final PostulacionRepositorio postulaciones;
     private final TrabajoRepositorio trabajos;
     private final NotaRepositorio notas;
-    private final OfertaServicio ofertas;
+    private final OfertasApi ofertas;
     private final EmparejamientoApi emparejamiento;
-    private final ConsultaDeCuentasServicio cuentas;
+    private final CuentasApi cuentas;
 
     public PostulacionServicio(
             PostulacionRepositorio postulaciones,
             TrabajoRepositorio trabajos,
             NotaRepositorio notas,
-            OfertaServicio ofertas,
+            OfertasApi ofertas,
             EmparejamientoApi emparejamiento,
-            ConsultaDeCuentasServicio cuentas) {
+            CuentasApi cuentas) {
         this.postulaciones = postulaciones;
         this.trabajos = trabajos;
         this.notas = notas;

@@ -1,0 +1,15 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:postulaciones;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""
+
+camello:
+  cuentas:
+    secreto: secreto-de-pruebas-del-ci-camello-32-bytes
+  eventos:
+    habilitado: false
+  outbox:
+    # El publicador se llama a mano en las pruebas para no depender del reloj.
+    intervalo-ms: 3600000
+    retraso-inicial-ms: 3600000

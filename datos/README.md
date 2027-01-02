@@ -12,12 +12,27 @@ Aquí viven los datos de ejemplo del proyecto. Todas las arquitecturas cargan lo
 
 ## Cómo cargarlos
 
+El archivo usa los nombres de tabla del dominio sin esquema, así que cada arquitectura indica dónde están sus tablas. Primero el backend debe haber aplicado sus migraciones.
+
+### Monolítica
+
 Con PostgreSQL en ejecución y las migraciones `V1` a `V7` aplicadas, ejecuta estos comandos desde la raíz del repositorio:
 
 ```powershell
 docker cp datos/datos-ejemplo.sql camello-monolitica-base-datos-1:/tmp/datos-ejemplo.sql
 docker exec camello-monolitica-base-datos-1 psql -U camello -d camello -v ON_ERROR_STOP=1 -f /tmp/datos-ejemplo.sql
 ```
+
+### Monolito modular
+
+Con el entorno levantado y las migraciones `V1` a `V9` aplicadas (`docker compose up -d --build --wait` en `arquitecturas/02-monolito-modular`), ejecuta desde la raíz del repositorio. El `SET search_path` hace que las tablas se busquen en `modular` (catálogos), `cuentas`, `ofertas`, `postulaciones` y `emparejamiento`:
+
+```powershell
+docker compose -f arquitecturas/02-monolito-modular/compose.yaml cp datos/datos-ejemplo.sql base-datos:/tmp/datos-ejemplo.sql
+docker compose -f arquitecturas/02-monolito-modular/compose.yaml exec -T base-datos psql -U camello -d camello -v ON_ERROR_STOP=1 -c "SET search_path TO modular, cuentas, ofertas, postulaciones, emparejamiento;" -f /tmp/datos-ejemplo.sql
+```
+
+Los comandos usan los valores por defecto de `.env.example`; si cambiaste `BD_USUARIO` o `BD_NOMBRE`, usa esos valores.
 
 ## Reglas
 

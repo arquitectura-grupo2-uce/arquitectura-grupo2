@@ -25,9 +25,9 @@ class GuardadosRepositorioTest {
     @BeforeEach
     void prepararDatos() {
         dani = crearCuenta("ESTUDIANTE", "dani.prueba@uce.edu.ec");
-        jdbcTemplate.update("INSERT INTO estudiante (cuenta_id) VALUES (?)", dani);
+        jdbcTemplate.update("INSERT INTO cuentas.estudiante (cuenta_id) VALUES (?)", dani);
         long negocio = crearCuenta("EMPLEADOR", "libreria.prueba@ejemplo.ec");
-        jdbcTemplate.update("INSERT INTO negocio (cuenta_id) VALUES (?)", negocio);
+        jdbcTemplate.update("INSERT INTO cuentas.negocio (cuenta_id) VALUES (?)", negocio);
         oferta = crearOferta(negocio);
     }
 
@@ -54,7 +54,7 @@ class GuardadosRepositorioTest {
 
     private long crearCuenta(String rol, String correo) {
         return jdbcTemplate.queryForObject("""
-                INSERT INTO cuenta (rol, nombre, correo, foto_url)
+                INSERT INTO cuentas.cuenta (rol, nombre, correo, foto_url)
                 VALUES (?, 'Persona de Prueba', ?, '/fotos/prueba.png')
                 RETURNING id
                 """, Long.class, rol, correo);
@@ -62,7 +62,7 @@ class GuardadosRepositorioTest {
 
     private long crearOferta(long negocioId) {
         return jdbcTemplate.queryForObject("""
-                INSERT INTO oferta (
+                INSERT INTO ofertas.oferta (
                     negocio_id, titulo, descripcion, categoria, tipo_turno, dia,
                     desde, hasta, pago_por_dia, forma_de_pago
                 )

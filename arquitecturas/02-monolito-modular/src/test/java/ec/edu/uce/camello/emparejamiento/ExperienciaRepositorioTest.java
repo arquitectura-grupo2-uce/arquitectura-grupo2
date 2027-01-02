@@ -41,11 +41,11 @@ class ExperienciaRepositorioTest {
 
     private long crearEstudiante(String correo) {
         long id = jdbcTemplate.queryForObject("""
-                INSERT INTO cuenta (rol, nombre, correo, foto_url)
+                INSERT INTO cuentas.cuenta (rol, nombre, correo, foto_url)
                 VALUES ('ESTUDIANTE', 'Persona de Prueba', ?, '/fotos/prueba.png')
                 RETURNING id
                 """, Long.class, correo);
-        jdbcTemplate.update("INSERT INTO estudiante (cuenta_id) VALUES (?)", id);
+        jdbcTemplate.update("INSERT INTO cuentas.estudiante (cuenta_id) VALUES (?)", id);
         return id;
     }
 

@@ -12,6 +12,12 @@ test('VITE_API_URL elige la arquitectura, con o sin barra final', () => {
   expect(arquitecturaActual().codigo).toBe('hexagonal')
 })
 
+test('la web reconoce el monolito modular en el 8082', () => {
+  vi.stubEnv('VITE_API_URL', 'http://localhost:8082/v1')
+  expect(arquitecturaActual().codigo).toBe('monolito-modular')
+  expect(direccionDeFoto('/fotos/a.png')).toBe('http://localhost:8082/v1/fotos/a.png')
+})
+
 test('lo elegido en la web gana a VITE_API_URL', () => {
   vi.stubEnv('VITE_API_URL', 'http://localhost:8083/v1')
   elegirArquitectura('microservicios')

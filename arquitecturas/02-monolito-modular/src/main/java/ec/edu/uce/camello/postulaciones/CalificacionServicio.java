@@ -14,7 +14,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import ec.edu.uce.camello.cuentas.ConsultaDeCuentasServicio;
+import ec.edu.uce.camello.cuentas.CuentasApi;
 import ec.edu.uce.camello.cuentas.DatosDelPostulante;
 import ec.edu.uce.camello.cuentas.dominio.Rol;
 import ec.edu.uce.camello.cuentas.seguridad.SesionAutenticada;
@@ -24,22 +24,22 @@ import ec.edu.uce.camello.errores.ErrorDeDatosInvalidos;
 import ec.edu.uce.camello.errores.ErrorDeNegocio;
 import ec.edu.uce.camello.errores.TextoInvalido;
 import ec.edu.uce.camello.ofertas.Oferta;
-import ec.edu.uce.camello.ofertas.OfertaServicio;
+import ec.edu.uce.camello.ofertas.OfertasApi;
 
 @Service
 class CalificacionServicio {
 
     private final CalificacionRepositorio calificaciones;
     private final TrabajoServicio trabajos;
-    private final OfertaServicio ofertas;
-    private final ConsultaDeCuentasServicio cuentas;
+    private final OfertasApi ofertas;
+    private final CuentasApi cuentas;
     private final Clock reloj;
 
     public CalificacionServicio(
             CalificacionRepositorio calificaciones,
             TrabajoServicio trabajos,
-            OfertaServicio ofertas,
-            ConsultaDeCuentasServicio cuentas,
+            OfertasApi ofertas,
+            CuentasApi cuentas,
             Clock reloj) {
         this.calificaciones = calificaciones;
         this.trabajos = trabajos;

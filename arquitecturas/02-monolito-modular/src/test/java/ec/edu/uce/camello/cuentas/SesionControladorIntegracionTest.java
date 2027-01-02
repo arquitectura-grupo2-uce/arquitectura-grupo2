@@ -65,22 +65,22 @@ class SesionControladorIntegracionTest extends IntegracionDeCuentasBase {
         assertThat(sesion.perfilCompleto()).isFalse();
 
         assertThat(jdbc.queryForObject(
-                "SELECT correo_verificado FROM cuenta WHERE id = ?", Boolean.class, cuentaId)).isTrue();
+                "SELECT correo_verificado FROM cuentas.cuenta WHERE id = ?", Boolean.class, cuentaId)).isTrue();
         assertThat(instante("""
-                SELECT usado_en FROM codigo_ingreso
+                SELECT usado_en FROM cuentas.codigo_ingreso
                 WHERE cuenta_id = ? ORDER BY id DESC LIMIT 1
                 """, cuentaId)).isEqualTo(INICIO);
 
         Long sesionId = jdbc.queryForObject(
-                "SELECT id FROM sesion WHERE cuenta_id = ?", Long.class, cuentaId);
+                "SELECT id FROM cuentas.sesion WHERE cuenta_id = ?", Long.class, cuentaId);
         assertThat(sesionId).isNotNull();
         String hashDeRenovacion = jdbc.queryForObject(
-                "SELECT token_renovacion_hash FROM sesion WHERE id = ?", String.class, sesionId);
+                "SELECT token_renovacion_hash FROM cuentas.sesion WHERE id = ?", String.class, sesionId);
         assertThat(hashDeRenovacion).matches("[0-9a-f]{64}").isNotEqualTo(sesion.tokenDeRenovacion());
-        assertThat(instante("SELECT creada_en FROM sesion WHERE id = ?", sesionId)).isEqualTo(INICIO);
-        assertThat(instante("SELECT vence_en FROM sesion WHERE id = ?", sesionId))
+        assertThat(instante("SELECT creada_en FROM cuentas.sesion WHERE id = ?", sesionId)).isEqualTo(INICIO);
+        assertThat(instante("SELECT vence_en FROM cuentas.sesion WHERE id = ?", sesionId))
                 .isEqualTo(INICIO.plus(Duration.ofDays(30)));
-        assertThat(instante("SELECT cerrada_en FROM sesion WHERE id = ?", sesionId)).isNull();
+        assertThat(instante("SELECT cerrada_en FROM cuentas.sesion WHERE id = ?", sesionId)).isNull();
 
         mockMvc.perform(get("/prueba/autenticado")
                         .header(HttpHeaders.AUTHORIZATION, bearer(sesion.token())))
@@ -114,17 +114,17 @@ class SesionControladorIntegracionTest extends IntegracionDeCuentasBase {
                 .andExpect(jsonPath("$.codigo").value("CODIGO_INVALIDO"));
 
         assertThat(jdbc.queryForObject("""
-                SELECT intentos_fallidos FROM codigo_ingreso
+                SELECT intentos_fallidos FROM cuentas.codigo_ingreso
                 WHERE cuenta_id = ? ORDER BY id DESC LIMIT 1
                 """, Integer.class, cuentaId)).isEqualTo(1);
         assertThat(instante("""
-                SELECT usado_en FROM codigo_ingreso
+                SELECT usado_en FROM cuentas.codigo_ingreso
                 WHERE cuenta_id = ? ORDER BY id DESC LIMIT 1
                 """, cuentaId)).isNull();
         assertThat(jdbc.queryForObject(
-                "SELECT correo_verificado FROM cuenta WHERE id = ?", Boolean.class, cuentaId)).isFalse();
+                "SELECT correo_verificado FROM cuentas.cuenta WHERE id = ?", Boolean.class, cuentaId)).isFalse();
         assertThat(jdbc.queryForObject(
-                "SELECT count(*) FROM sesion WHERE cuenta_id = ?", Integer.class, cuentaId)).isZero();
+                "SELECT count(*) FROM cuentas.sesion WHERE cuenta_id = ?", Integer.class, cuentaId)).isZero();
 
         SesionDePrueba sesion = iniciarSesion(correo, codigo);
         assertThat(sesion.cuentaId()).isEqualTo(cuentaId);
@@ -145,7 +145,7 @@ class SesionControladorIntegracionTest extends IntegracionDeCuentasBase {
                     .andExpect(status().isUnauthorized())
                     .andExpect(jsonPath("$.codigo").value("CODIGO_INVALIDO"));
             assertThat(jdbc.queryForObject("""
-                    SELECT intentos_fallidos FROM codigo_ingreso
+                    SELECT intentos_fallidos FROM cuentas.codigo_ingreso
                     WHERE cuenta_id = ? ORDER BY id DESC LIMIT 1
                     """, Integer.class, cuentaId)).isEqualTo(intento);
         }
@@ -157,9 +157,9 @@ class SesionControladorIntegracionTest extends IntegracionDeCuentasBase {
                 .andExpect(jsonPath("$.codigo").value("CODIGO_INVALIDO"));
 
         assertThat(jdbc.queryForObject(
-                "SELECT count(*) FROM sesion WHERE cuenta_id = ?", Integer.class, cuentaId)).isZero();
+                "SELECT count(*) FROM cuentas.sesion WHERE cuenta_id = ?", Integer.class, cuentaId)).isZero();
         assertThat(instante("""
-                SELECT usado_en FROM codigo_ingreso
+                SELECT usado_en FROM cuentas.codigo_ingreso
                 WHERE cuenta_id = ? ORDER BY id DESC LIMIT 1
                 """, cuentaId)).isNull();
 
@@ -182,9 +182,9 @@ class SesionControladorIntegracionTest extends IntegracionDeCuentasBase {
                 .andExpect(jsonPath("$.codigo").value("CODIGO_INVALIDO"));
 
         assertThat(jdbc.queryForObject(
-                "SELECT count(*) FROM sesion WHERE cuenta_id = ?", Integer.class, cuentaId)).isZero();
+                "SELECT count(*) FROM cuentas.sesion WHERE cuenta_id = ?", Integer.class, cuentaId)).isZero();
         assertThat(jdbc.queryForObject("""
-                SELECT intentos_fallidos FROM codigo_ingreso
+                SELECT intentos_fallidos FROM cuentas.codigo_ingreso
                 WHERE cuenta_id = ? ORDER BY id DESC LIMIT 1
                 """, Integer.class, cuentaId)).isZero();
 
@@ -211,9 +211,9 @@ class SesionControladorIntegracionTest extends IntegracionDeCuentasBase {
                 .andExpect(jsonPath("$.codigo").value("CODIGO_INVALIDO"));
 
         assertThat(jdbc.queryForObject(
-                "SELECT count(*) FROM sesion WHERE cuenta_id = ?", Integer.class, cuentaId)).isEqualTo(1);
+                "SELECT count(*) FROM cuentas.sesion WHERE cuenta_id = ?", Integer.class, cuentaId)).isEqualTo(1);
         assertThat(instante("""
-                SELECT usado_en FROM codigo_ingreso
+                SELECT usado_en FROM cuentas.codigo_ingreso
                 WHERE cuenta_id = ? ORDER BY id DESC LIMIT 1
                 """, cuentaId)).isEqualTo(INICIO);
     }
@@ -259,11 +259,11 @@ class SesionControladorIntegracionTest extends IntegracionDeCuentasBase {
                 .andExpect(jsonPath("$.detail").value("No pudimos leer los datos enviados."));
 
         assertThat(jdbc.queryForObject("""
-                SELECT intentos_fallidos FROM codigo_ingreso
+                SELECT intentos_fallidos FROM cuentas.codigo_ingreso
                 WHERE cuenta_id = ? ORDER BY id DESC LIMIT 1
                 """, Integer.class, cuentaId)).isZero();
         assertThat(instante("""
-                SELECT usado_en FROM codigo_ingreso
+                SELECT usado_en FROM cuentas.codigo_ingreso
                 WHERE cuenta_id = ? ORDER BY id DESC LIMIT 1
                 """, cuentaId)).isNull();
 
@@ -282,7 +282,7 @@ class SesionControladorIntegracionTest extends IntegracionDeCuentasBase {
         long cuentaId = registrarEstudiante(correo);
         SesionDePrueba primera = iniciarSesion(correo, leerUltimoCodigo(correo));
         long sesionId = jdbc.queryForObject(
-                "SELECT id FROM sesion WHERE cuenta_id = ?", Long.class, cuentaId);
+                "SELECT id FROM cuentas.sesion WHERE cuenta_id = ?", Long.class, cuentaId);
 
         reloj.avanzar(Duration.ofMinutes(30));
         SesionDePrueba segunda = renovar(primera.tokenDeRenovacion());
@@ -297,14 +297,14 @@ class SesionControladorIntegracionTest extends IntegracionDeCuentasBase {
         assertThat(segunda.perfilCompleto()).isFalse();
 
         assertThat(jdbc.queryForObject(
-                "SELECT count(*) FROM sesion WHERE cuenta_id = ?", Integer.class, cuentaId)).isEqualTo(1);
+                "SELECT count(*) FROM cuentas.sesion WHERE cuenta_id = ?", Integer.class, cuentaId)).isEqualTo(1);
         String hash = jdbc.queryForObject(
-                "SELECT token_renovacion_hash FROM sesion WHERE id = ?", String.class, sesionId);
+                "SELECT token_renovacion_hash FROM cuentas.sesion WHERE id = ?", String.class, sesionId);
         assertThat(hash).matches("[0-9a-f]{64}").isNotEqualTo(segunda.tokenDeRenovacion());
-        assertThat(instante("SELECT creada_en FROM sesion WHERE id = ?", sesionId)).isEqualTo(INICIO);
-        assertThat(instante("SELECT vence_en FROM sesion WHERE id = ?", sesionId))
+        assertThat(instante("SELECT creada_en FROM cuentas.sesion WHERE id = ?", sesionId)).isEqualTo(INICIO);
+        assertThat(instante("SELECT vence_en FROM cuentas.sesion WHERE id = ?", sesionId))
                 .isEqualTo(INICIO.plus(Duration.ofMinutes(30)).plus(Duration.ofDays(30)));
-        assertThat(instante("SELECT cerrada_en FROM sesion WHERE id = ?", sesionId)).isNull();
+        assertThat(instante("SELECT cerrada_en FROM cuentas.sesion WHERE id = ?", sesionId)).isNull();
 
         mockMvc.perform(get("/prueba/autenticado")
                         .header(HttpHeaders.AUTHORIZATION, bearer(segunda.token())))
@@ -328,7 +328,7 @@ class SesionControladorIntegracionTest extends IntegracionDeCuentasBase {
         long cuentaId = registrarEstudiante(correo);
         SesionDePrueba primera = iniciarSesion(correo, leerUltimoCodigo(correo));
         long sesionId = jdbc.queryForObject(
-                "SELECT id FROM sesion WHERE cuenta_id = ?", Long.class, cuentaId);
+                "SELECT id FROM cuentas.sesion WHERE cuenta_id = ?", Long.class, cuentaId);
 
         reloj.avanzar(Duration.ofMinutes(5));
         SesionDePrueba segunda = renovar(primera.tokenDeRenovacion());
@@ -341,7 +341,7 @@ class SesionControladorIntegracionTest extends IntegracionDeCuentasBase {
                 .andExpect(jsonPath("$.detail").value("Inicia sesión para continuar."))
                 .andExpect(jsonPath("$.codigo").value("SIN_SESION"));
 
-        assertThat(instante("SELECT cerrada_en FROM sesion WHERE id = ?", sesionId))
+        assertThat(instante("SELECT cerrada_en FROM cuentas.sesion WHERE id = ?", sesionId))
                 .isEqualTo(INICIO.plus(Duration.ofMinutes(5)));
 
         mockMvc.perform(get("/prueba/autenticado")
@@ -359,7 +359,7 @@ class SesionControladorIntegracionTest extends IntegracionDeCuentasBase {
                 .andExpect(jsonPath("$.codigo").value("SIN_SESION"));
 
         assertThat(jdbc.queryForObject(
-                "SELECT count(*) FROM sesion WHERE cuenta_id = ?", Integer.class, cuentaId)).isEqualTo(1);
+                "SELECT count(*) FROM cuentas.sesion WHERE cuenta_id = ?", Integer.class, cuentaId)).isEqualTo(1);
     }
 
     @Test
@@ -368,7 +368,7 @@ class SesionControladorIntegracionTest extends IntegracionDeCuentasBase {
         long cuentaId = registrarEstudiante(correo);
         SesionDePrueba sesion = iniciarSesion(correo, leerUltimoCodigo(correo));
         long sesionId = jdbc.queryForObject(
-                "SELECT id FROM sesion WHERE cuenta_id = ?", Long.class, cuentaId);
+                "SELECT id FROM cuentas.sesion WHERE cuenta_id = ?", Long.class, cuentaId);
 
         reloj.avanzar(Duration.ofDays(30));
         mockMvc.perform(post("/sesiones/renovacion")
@@ -378,8 +378,8 @@ class SesionControladorIntegracionTest extends IntegracionDeCuentasBase {
                 .andExpect(jsonPath("$.codigo").value("SIN_SESION"))
                 .andExpect(jsonPath("$.detail").value("Inicia sesión para continuar."));
 
-        assertThat(instante("SELECT cerrada_en FROM sesion WHERE id = ?", sesionId)).isNull();
-        assertThat(instante("SELECT vence_en FROM sesion WHERE id = ?", sesionId))
+        assertThat(instante("SELECT cerrada_en FROM cuentas.sesion WHERE id = ?", sesionId)).isNull();
+        assertThat(instante("SELECT vence_en FROM cuentas.sesion WHERE id = ?", sesionId))
                 .isEqualTo(INICIO.plus(Duration.ofDays(30)));
     }
 
@@ -438,7 +438,7 @@ class SesionControladorIntegracionTest extends IntegracionDeCuentasBase {
         SesionDePrueba sesionB = iniciarSesion(correo, leerUltimoCodigo(correo));
         assertThat(sesionB.tokenDeRenovacion()).isNotEqualTo(sesionA.tokenDeRenovacion());
         assertThat(jdbc.queryForObject(
-                "SELECT count(*) FROM sesion WHERE cuenta_id = ?", Integer.class, cuentaId)).isEqualTo(2);
+                "SELECT count(*) FROM cuentas.sesion WHERE cuenta_id = ?", Integer.class, cuentaId)).isEqualTo(2);
 
         mockMvc.perform(delete("/sesiones/actual")
                         .header(HttpHeaders.AUTHORIZATION, bearer(sesionA.token())))
@@ -446,15 +446,15 @@ class SesionControladorIntegracionTest extends IntegracionDeCuentasBase {
                 .andExpect(content().string(""));
 
         long idDeSesionA = jdbc.queryForObject(
-                "SELECT id FROM sesion WHERE cuenta_id = ? ORDER BY id LIMIT 1", Long.class, cuentaId);
+                "SELECT id FROM cuentas.sesion WHERE cuenta_id = ? ORDER BY id LIMIT 1", Long.class, cuentaId);
         long idDeSesionB = jdbc.queryForObject(
-                "SELECT id FROM sesion WHERE cuenta_id = ? ORDER BY id DESC LIMIT 1", Long.class, cuentaId);
+                "SELECT id FROM cuentas.sesion WHERE cuenta_id = ? ORDER BY id DESC LIMIT 1", Long.class, cuentaId);
         assertThat(idDeSesionA).isNotEqualTo(idDeSesionB);
         assertThat(jdbc.queryForObject(
-                "SELECT token_renovacion_hash FROM sesion WHERE id = ?", String.class, idDeSesionA))
+                "SELECT token_renovacion_hash FROM cuentas.sesion WHERE id = ?", String.class, idDeSesionA))
                 .startsWith("revocada:");
-        assertThat(instante("SELECT cerrada_en FROM sesion WHERE id = ?", idDeSesionA)).isNull();
-        assertThat(instante("SELECT cerrada_en FROM sesion WHERE id = ?", idDeSesionB)).isNull();
+        assertThat(instante("SELECT cerrada_en FROM cuentas.sesion WHERE id = ?", idDeSesionA)).isNull();
+        assertThat(instante("SELECT cerrada_en FROM cuentas.sesion WHERE id = ?", idDeSesionB)).isNull();
 
         mockMvc.perform(post("/sesiones/renovacion")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -479,7 +479,7 @@ class SesionControladorIntegracionTest extends IntegracionDeCuentasBase {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.codigo").value("SIN_SESION"));
         assertThat(jdbc.queryForObject(
-                "SELECT count(*) FROM sesion WHERE cuenta_id = ?", Integer.class, cuentaId)).isEqualTo(2);
+                "SELECT count(*) FROM cuentas.sesion WHERE cuenta_id = ?", Integer.class, cuentaId)).isEqualTo(2);
     }
 
     @Test
@@ -488,7 +488,7 @@ class SesionControladorIntegracionTest extends IntegracionDeCuentasBase {
         long cuentaId = registrarEstudiante(correo);
         SesionDePrueba sesion = iniciarSesion(correo, leerUltimoCodigo(correo));
         long sesionId = jdbc.queryForObject(
-                "SELECT id FROM sesion WHERE cuenta_id = ?", Long.class, cuentaId);
+                "SELECT id FROM cuentas.sesion WHERE cuenta_id = ?", Long.class, cuentaId);
 
         reloj.avanzar(Duration.ofHours(1));
         mockMvc.perform(get("/prueba/autenticado")
@@ -502,7 +502,7 @@ class SesionControladorIntegracionTest extends IntegracionDeCuentasBase {
                         .header(HttpHeaders.AUTHORIZATION, bearer(renovada.token())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.sesionId").value((int) sesionId));
-        assertThat(instante("SELECT cerrada_en FROM sesion WHERE id = ?", sesionId)).isNull();
+        assertThat(instante("SELECT cerrada_en FROM cuentas.sesion WHERE id = ?", sesionId)).isNull();
     }
 
     @Test
@@ -595,14 +595,14 @@ class SesionControladorIntegracionTest extends IntegracionDeCuentasBase {
         assertThat(empleador.perfilCompleto()).isFalse();
 
         jdbc.update("""
-                UPDATE estudiante
+                UPDATE cuentas.estudiante
                 SET carrera = (SELECT nombre FROM carrera ORDER BY orden LIMIT 1),
                     semestre = 1,
                     fecha_nacimiento = DATE '2003-05-10'
                 WHERE cuenta_id = ?
                 """, idEstudiante);
         jdbc.update("""
-                UPDATE negocio
+                UPDATE cuentas.negocio
                 SET nombre = ?,
                     tipo = (SELECT nombre FROM tipo_negocio ORDER BY orden LIMIT 1),
                     barrio = (SELECT nombre FROM barrio ORDER BY orden LIMIT 1),

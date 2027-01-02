@@ -14,7 +14,7 @@ import ec.edu.uce.camello.cuentas.dominio.ReglasDePerfilNegocio;
 
 /** Acceso a las tablas del perfil del negocio: negocio, negocio_rasgo y la cuenta dueña. */
 @Repository
-public class NegocioRepositorio {
+class NegocioRepositorio {
 
     private static final ZoneId HORA_OFICIAL = ZoneId.of("America/Guayaquil");
 
@@ -46,8 +46,8 @@ public class NegocioRepositorio {
                 SELECT c.nombre AS responsable, c.correo_verificado, c.foto_url, c.creada_en,
                        n.nombre, n.tipo, n.barrio, n.direccion,
                        n.revision_identidad, n.revision_direccion
-                FROM negocio n
-                JOIN cuenta c ON c.id = n.cuenta_id
+                FROM cuentas.negocio n
+                JOIN cuentas.cuenta c ON c.id = n.cuenta_id
                 WHERE n.cuenta_id = ? AND n.nombre IS NOT NULL AND c.rol = 'EMPLEADOR'
                 """, (fila, numero) -> new PerfilGuardado(
                 fila.getString("nombre"),
@@ -73,14 +73,14 @@ public class NegocioRepositorio {
             EstadoDeRevision revisionIdentidad,
             EstadoDeRevision revisionDireccion) {
         jdbcTemplate.update("""
-                UPDATE negocio
+                UPDATE cuentas.negocio
                 SET nombre = ?, tipo = ?, barrio = ?, direccion = ?,
                     revision_identidad = ?, revision_direccion = ?
                 WHERE cuenta_id = ?
                 """, perfil.nombreNegocio(), perfil.tipo(), perfil.barrio(), perfil.direccion(),
                 revisionIdentidad.name(), revisionDireccion.name(), negocioId);
 
-        jdbcTemplate.update("DELETE FROM negocio_rasgo WHERE negocio_id = ?", negocioId);
+        jdbcTemplate.update("DELETE FROM cuentas.negocio_rasgo WHERE negocio_id = ?", negocioId);
         insertarRasgos(negocioId, "ESTILO", perfil.estilos());
         insertarRasgos(negocioId, "PROMESA", perfil.promesas());
         insertarRasgos(negocioId, "BUSCA_AYUDA", perfil.buscaAyudaEn());
@@ -89,7 +89,7 @@ public class NegocioRepositorio {
     private List<String> rasgosDe(long negocioId, String tipo) {
         return jdbcTemplate.queryForList("""
                 SELECT valor
-                FROM negocio_rasgo
+                FROM cuentas.negocio_rasgo
                 WHERE negocio_id = ? AND tipo = ?
                 ORDER BY valor
                 """, String.class, negocioId, tipo);
@@ -98,7 +98,7 @@ public class NegocioRepositorio {
     private void insertarRasgos(long negocioId, String tipo, List<String> valores) {
         for (String valor : valores) {
             jdbcTemplate.update("""
-                    INSERT INTO negocio_rasgo (negocio_id, tipo, valor)
+                    INSERT INTO cuentas.negocio_rasgo (negocio_id, tipo, valor)
                     VALUES (?, ?, ?)
                     """, negocioId, tipo, valor);
         }

@@ -14,18 +14,18 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 @Repository
-public class OfertaRepositorio {
+class OfertaRepositorio {
 
     private static final BigDecimal SEMANAS_DEL_MES = BigDecimal.valueOf(4);
 
     private static final String CONSULTA = """
             SELECT o.id, o.negocio_id, o.titulo, o.descripcion, o.categoria, o.tipo_turno, o.dia, o.fecha,
                    o.desde, o.hasta, o.pago_por_dia, o.forma_de_pago, o.estado, o.foto_url, o.publicada_en,
-                   ARRAY(SELECT h.habilidad FROM oferta_habilidad h
+                   ARRAY(SELECT h.habilidad FROM ofertas.oferta_habilidad h
                          WHERE h.oferta_id = o.id ORDER BY h.orden) AS habilidades,
-                   ARRAY(SELECT t.descripcion FROM oferta_tarea t
+                   ARRAY(SELECT t.descripcion FROM ofertas.oferta_tarea t
                          WHERE t.oferta_id = o.id ORDER BY t.orden) AS tareas
-            FROM oferta o
+            FROM ofertas.oferta o
             """;
 
     private final JdbcTemplate jdbcTemplate;
@@ -49,12 +49,12 @@ public class OfertaRepositorio {
     }
 
     public List<Long> idsDelNegocio(long negocioId) {
-        return jdbcTemplate.queryForList("SELECT id FROM oferta WHERE negocio_id = ?", Long.class, negocioId);
+        return jdbcTemplate.queryForList("SELECT id FROM ofertas.oferta WHERE negocio_id = ?", Long.class, negocioId);
     }
 
     public long crear(long negocioId, ReglasDeOferta.OfertaValidada datos) {
         Long ofertaId = jdbcTemplate.queryForObject("""
-                INSERT INTO oferta (
+                INSERT INTO ofertas.oferta (
                     negocio_id, titulo, descripcion, categoria, tipo_turno, dia, fecha,
                     desde, hasta, pago_por_dia, forma_de_pago
                 )
@@ -74,13 +74,13 @@ public class OfertaRepositorio {
                 datos.formaDePago());
         for (int posicion = 0; posicion < datos.habilidades().size(); posicion++) {
             jdbcTemplate.update("""
-                    INSERT INTO oferta_habilidad (oferta_id, habilidad, orden)
+                    INSERT INTO ofertas.oferta_habilidad (oferta_id, habilidad, orden)
                     VALUES (?, ?, ?)
                     """, ofertaId, datos.habilidades().get(posicion), posicion + 1);
         }
         for (int posicion = 0; posicion < datos.tareas().size(); posicion++) {
             jdbcTemplate.update("""
-                    INSERT INTO oferta_tarea (oferta_id, orden, descripcion)
+                    INSERT INTO ofertas.oferta_tarea (oferta_id, orden, descripcion)
                     VALUES (?, ?, ?)
                     """, ofertaId, posicion + 1, datos.tareas().get(posicion));
         }
@@ -97,20 +97,20 @@ public class OfertaRepositorio {
 
     public int contarDelNegocio(long negocioId) {
         return jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM oferta WHERE negocio_id = ?", Integer.class, negocioId);
+                "SELECT count(*) FROM ofertas.oferta WHERE negocio_id = ?", Integer.class, negocioId);
     }
 
     public void actualizarFoto(long ofertaId, String fotoUrl) {
-        jdbcTemplate.update("UPDATE oferta SET foto_url = ? WHERE id = ?", fotoUrl, ofertaId);
+        jdbcTemplate.update("UPDATE ofertas.oferta SET foto_url = ? WHERE id = ?", fotoUrl, ofertaId);
     }
 
     /** Hace esperar a cualquier otra petición que quiera cambiar esta oferta. */
     public void bloquear(long ofertaId) {
-        jdbcTemplate.queryForList("SELECT id FROM oferta WHERE id = ? FOR UPDATE", ofertaId);
+        jdbcTemplate.queryForList("SELECT id FROM ofertas.oferta WHERE id = ? FOR UPDATE", ofertaId);
     }
 
     public void cambiarEstado(long ofertaId, String estado) {
-        jdbcTemplate.update("UPDATE oferta SET estado = ? WHERE id = ?", estado, ofertaId);
+        jdbcTemplate.update("UPDATE ofertas.oferta SET estado = ? WHERE id = ?", estado, ofertaId);
     }
 
     private Oferta leerOferta(ResultSet fila, int numero) throws SQLException {

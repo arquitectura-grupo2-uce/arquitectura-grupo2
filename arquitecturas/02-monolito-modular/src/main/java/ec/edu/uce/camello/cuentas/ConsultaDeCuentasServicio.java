@@ -9,41 +9,55 @@ import ec.edu.uce.camello.cuentas.dominio.Rol;
 import ec.edu.uce.camello.errores.CodigoDeError;
 import ec.edu.uce.camello.errores.ErrorDeNegocio;
 
-/** Lo que Cuentas le presta a las otras partes, para que ninguna lea sus tablas. */
 @Service
-public class ConsultaDeCuentasServicio {
+class ConsultaDeCuentasServicio implements CuentasApi {
 
     private final ConsultaDeCuentasRepositorio repositorio;
+    private final AlmacenDeFotos fotos;
 
-    public ConsultaDeCuentasServicio(ConsultaDeCuentasRepositorio repositorio) {
+    ConsultaDeCuentasServicio(ConsultaDeCuentasRepositorio repositorio, AlmacenDeFotos fotos) {
         this.repositorio = repositorio;
+        this.fotos = fotos;
     }
 
-    /** Está vacío si el estudiante todavía no completa su perfil. */
+    @Override
     public Optional<PerfilDelEstudiante> buscarPerfil(long estudianteId) {
         return repositorio.buscarPerfil(estudianteId);
     }
 
+    @Override
     public DatosDelPostulante buscarPostulante(long estudianteId) {
         return repositorio.buscarPostulante(estudianteId).orElseThrow(ConsultaDeCuentasServicio::noExiste);
     }
 
-    /** Solo se muestra a quien ya aceptaron, así que se pide aparte de los datos del local. */
+    @Override
     public String buscarDireccion(long negocioId) {
         return repositorio.buscarDireccion(negocioId).orElseThrow(ConsultaDeCuentasServicio::noExiste);
     }
 
+    @Override
     public Rol buscarRol(long cuentaId) {
         return repositorio.buscarRol(cuentaId).orElseThrow(ConsultaDeCuentasServicio::noExiste);
     }
 
-    /** Vacío si la cuenta no es un negocio con el perfil completo. */
+    @Override
     public Optional<DatosDelLocal> buscarLocal(long negocioId) {
         return repositorio.buscarLocal(negocioId);
     }
 
+    @Override
     public Map<Long, DatosDelLocal> consultarLocales() {
         return repositorio.consultarLocales();
+    }
+
+    @Override
+    public String guardarFoto(byte[] contenido, String extension) {
+        return fotos.guardar(contenido, extension);
+    }
+
+    @Override
+    public void eliminarFoto(String fotoUrl) {
+        fotos.eliminar(fotoUrl);
     }
 
     private static ErrorDeNegocio noExiste() {
