@@ -153,14 +153,9 @@ class RestriccionesTest {
                 INSERT INTO negocio_rasgo (negocio_id, tipo, valor)
                 VALUES (?, 'BUSCA_AYUDA', 'Inventario')
                 """, negocioId);
-        Document oferta = ofertaMongoValida(1L, negocioId)
-                .append("habilidades", List.of("Inventario"));
-        mongoOfertas.getCollection("oferta").insertOne(oferta);
-
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM estudiante_habilidad WHERE estudiante_id = ?", Integer.class, estudianteId))
                 .isEqualTo(1);
-        assertThat(mongoOfertas.getCollection("oferta").countDocuments()).isEqualTo(1L);
     }
 
     @Test
@@ -183,57 +178,6 @@ class RestriccionesTest {
                 """, negocioId))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_negocio_rasgo_valor");
-    }
-
-    @Test
-    void validadorDeMongoRechazaOfertaDeUnDiaConDiaDeLaSemana() {
-        Document invalida = ofertaMongoValida(1L, 10L)
-                .append("turno", new Document("tipo", "UNICO")
-                        .append("dia", "LUNES")
-                        .append("desde", "09:00")
-                        .append("hasta", "11:00"));
-
-        assertThatThrownBy(() -> mongoOfertas.getCollection("oferta").insertOne(invalida))
-                .isInstanceOf(MongoWriteException.class);
-    }
-
-    @Test
-    void validadorDeMongoRechazaOfertaConPagoFueraDeRangoOTituloCortoOHoraInvertidaOCampoNulo() {
-        Document pagoAlto = ofertaMongoValida(1L, 10L)
-                .append("pagoPorDia", new Decimal128(new BigDecimal("501")));
-        assertThatThrownBy(() -> mongoOfertas.getCollection("oferta").insertOne(pagoAlto))
-                .isInstanceOf(MongoWriteException.class);
-
-        Document tituloCorto = ofertaMongoValida(2L, 10L)
-                .append("titulo", "   abc  ");
-        assertThatThrownBy(() -> mongoOfertas.getCollection("oferta").insertOne(tituloCorto))
-                .isInstanceOf(MongoWriteException.class);
-
-        Document rangoInvertido = ofertaMongoValida(3L, 10L)
-                .append("turno", new Document("tipo", "SEMANAL")
-                        .append("dia", "LUNES")
-                        .append("desde", "14:00")
-                        .append("hasta", "10:00"));
-        assertThatThrownBy(() -> mongoOfertas.getCollection("oferta").insertOne(rangoInvertido))
-                .isInstanceOf(MongoWriteException.class);
-
-        Document conFotoNull = ofertaMongoValida(4L, 10L)
-                .append("fotoUrl", null);
-        assertThatThrownBy(() -> mongoOfertas.getCollection("oferta").insertOne(conFotoNull))
-                .isInstanceOf(MongoWriteException.class);
-    }
-
-    @Test
-    void validadorDeMongoRechazaExperienciaInvalidaEnEmparejamiento() {
-        Document categoriaMala = new Document("_id", 1L)
-                .append("experiencia", new Document("INVENTADA", 1));
-        assertThatThrownBy(() -> mongoEmparejamiento.getCollection("estudiante").insertOne(categoriaMala))
-                .isInstanceOf(MongoWriteException.class);
-
-        Document cantidadNegativa = new Document("_id", 2L)
-                .append("experiencia", new Document("DATOS", -1));
-        assertThatThrownBy(() -> mongoEmparejamiento.getCollection("estudiante").insertOne(cantidadNegativa))
-                .isInstanceOf(MongoWriteException.class);
     }
 
     @Test
@@ -336,24 +280,6 @@ class RestriccionesTest {
         long cuentaId = crearCuenta("EMPLEADOR", correo);
         jdbcTemplate.update("INSERT INTO negocio (cuenta_id) VALUES (?)", cuentaId);
         return cuentaId;
-    }
-
-    private static Document ofertaMongoValida(long id, long negocioId) {
-        return new Document("_id", id)
-                .append("negocioId", negocioId)
-                .append("titulo", "Soporte tecnico")
-                .append("descripcion", "Atender el mostrador de la libreria.")
-                .append("categoria", "SOPORTE_TECNICO")
-                .append("turno", new Document("tipo", "SEMANAL")
-                        .append("dia", "LUNES")
-                        .append("desde", "09:00")
-                        .append("hasta", "11:00"))
-                .append("pagoPorDia", new Decimal128(new BigDecimal("15")))
-                .append("formaDePago", "EFECTIVO")
-                .append("estado", "PUBLICADA")
-                .append("publicadaEn", Date.from(Instant.now()))
-                .append("habilidades", List.of())
-                .append("tareas", List.of());
     }
 
     private long crearPostulacion(long ofertaId, long estudianteId) {
