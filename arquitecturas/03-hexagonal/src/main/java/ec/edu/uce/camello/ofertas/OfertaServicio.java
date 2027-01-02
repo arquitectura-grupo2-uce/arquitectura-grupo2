@@ -106,12 +106,14 @@ public class OfertaServicio {
     }
 
     public List<Oferta> consultarPublicadas() {
-        return cache.leerPublicadas().orElseGet(() -> {
-            List<Oferta> publicadas = ofertas.consultarPublicadas();
-            List<Oferta> completas = enriquecerConLocales(publicadas);
-            cache.guardarPublicadas(completas);
-            return completas;
+        // En caché solo va lo que sale de MongoDB, sin el local: si se guardara enriquecida,
+        // un cambio de nombre o barrio del negocio no se vería hasta que venza el TTL.
+        List<Oferta> publicadas = cache.leerPublicadas().orElseGet(() -> {
+            List<Oferta> desdeMongo = ofertas.consultarPublicadas();
+            cache.guardarPublicadas(desdeMongo);
+            return desdeMongo;
         });
+        return enriquecerConLocales(publicadas);
     }
 
     public Oferta buscarOferta(long ofertaId) {

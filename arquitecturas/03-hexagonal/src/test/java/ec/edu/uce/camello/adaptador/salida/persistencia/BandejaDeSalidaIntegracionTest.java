@@ -172,6 +172,103 @@ class BandejaDeSalidaIntegracionTest extends PruebaConDatos {
     }
 
     @Test
+    void unSqlAlMarcarPublicadoSeRegistraComoFalloYNoFrenaAAOtrasOfertas() throws Exception {
+        long dani = crearADani();
+        long ana = crearCuenta(Rol.ESTUDIANTE, "Ana Vaca");
+        completarPerfil(ana, List.of("Excel"));
+        long negocio = crearNegocio("Cafetería Central", "La Gasca");
+        long oferta1 = crearOferta(negocio, "Página web", "PAGINAS_WEB",
+                "MARTES", "14:00", "18:00", "Páginas web");
+        long oferta2 = crearOferta(negocio, "Inventario", "INVENTARIO",
+                "JUEVES", "14:00", "18:00", "Excel");
+
+        String sesionDani = sesionDe(dani, Rol.ESTUDIANTE);
+        String sesionAna = sesionDe(ana, Rol.ESTUDIANTE);
+        String sesionNegocio = sesionDe(negocio, Rol.EMPLEADOR);
+
+        mockMvc.perform(post("/postulaciones").header("Authorization", sesionDani)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"ofertaId\": " + oferta1 + "}"))
+                .andExpect(status().isCreated());
+        mockMvc.perform(post("/postulaciones").header("Authorization", sesionAna)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"ofertaId\": " + oferta2 + "}"))
+                .andExpect(status().isCreated());
+
+        long postulacion1 = jdbcPostulaciones.queryForObject(
+                "SELECT id FROM postulacion WHERE oferta_id = ?", Long.class, oferta1);
+        long postulacion2 = jdbcPostulaciones.queryForObject(
+                "SELECT id FROM postulacion WHERE oferta_id = ?", Long.class, oferta2);
+
+        // Trigger temporal: cualquier UPDATE que intente poner publicado_en en el evento de
+        // oferta1 falla con SQLException. El de oferta2 no lo toca.
+        jdbcPostulaciones.execute("""
+                CREATE FUNCTION funcion_fallo_publicado_prueba() RETURNS trigger AS $$
+                BEGIN
+                  IF NEW.publicado_en IS NOT NULL AND OLD.oferta_id = %d THEN
+                    RAISE EXCEPTION 'fallo simulado al marcar publicado';
+                  END IF;
+                  RETURN NEW;
+                END;
+                $$ LANGUAGE plpgsql
+                """.formatted(oferta1));
+        jdbcPostulaciones.execute("""
+                CREATE TRIGGER trigger_fallo_publicado_prueba
+                BEFORE UPDATE ON evento_saliente
+                FOR EACH ROW EXECUTE FUNCTION funcion_fallo_publicado_prueba()
+                """);
+        try {
+            mockMvc.perform(put("/postulaciones/{id}/estado", postulacion1)
+                            .header("Authorization", sesionNegocio)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"estado\": \"ACEPTADA\"}"))
+                    .andExpect(status().isOk());
+
+            // Se acepta la otra oferta: su evento no debe quedar frenado por el fallo anterior.
+            mockMvc.perform(put("/postulaciones/{id}/estado", postulacion2)
+                            .header("Authorization", sesionNegocio)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"estado\": \"ACEPTADA\"}"))
+                    .andExpect(status().isOk());
+
+            // El evento de oferta1 falló al marcarse publicado: fallo registrado con su detalle.
+            Map<String, Object> evento1 = jdbcPostulaciones.queryForMap(
+                    "SELECT intentos, ultimo_error, publicado_en FROM evento_saliente WHERE oferta_id = ?",
+                    oferta1);
+            assertThat(((Number) evento1.get("intentos")).intValue()).isEqualTo(1);
+            assertThat((String) evento1.get("ultimo_error")).contains("fallo simulado al marcar publicado");
+            assertThat(evento1.get("publicado_en")).isNull();
+
+            // La petición no falló y la otra oferta sí se entregó de inmediato.
+            assertThat(jdbcPostulaciones.queryForObject(
+                    "SELECT publicado_en IS NOT NULL FROM evento_saliente WHERE oferta_id = ?",
+                    Boolean.class, oferta2)).isTrue();
+            assertThat(estadoDeOfertaEnBase(oferta2)).isEqualTo("CERRADA");
+            assertThat(contarBloquesOcupados(ana)).isEqualTo(1);
+
+            // Se retira el trigger y se reintenta: termina publicado sin aplicar dos veces el efecto.
+            jdbcPostulaciones.execute(
+                    "DROP TRIGGER IF EXISTS trigger_fallo_publicado_prueba ON evento_saliente");
+            jdbcPostulaciones.update(
+                    "UPDATE evento_saliente SET proximo_intento = now() - interval '1 second'");
+            bandeja.reintentarPendientes();
+
+            assertThat(jdbcPostulaciones.queryForObject(
+                    "SELECT publicado_en IS NOT NULL FROM evento_saliente WHERE oferta_id = ?",
+                    Boolean.class, oferta1)).isTrue();
+            assertThat(estadoDeOfertaEnBase(oferta1)).isEqualTo("CERRADA");
+            assertThat(contarBloquesOcupados(dani)).isEqualTo(1);
+            assertThat(jdbcPostulaciones.queryForObject(
+                    "SELECT intentos FROM evento_saliente WHERE oferta_id = ?", Integer.class, oferta1))
+                    .isEqualTo(1);
+        } finally {
+            jdbcPostulaciones.execute(
+                    "DROP TRIGGER IF EXISTS trigger_fallo_publicado_prueba ON evento_saliente");
+            jdbcPostulaciones.execute("DROP FUNCTION IF EXISTS funcion_fallo_publicado_prueba()");
+        }
+    }
+
+    @Test
     void eventoRepetidoNoDuplicaBloquesNiExperiencia() {
         long dani = crearADani();
         long negocio = crearNegocio("Cafetería Central", "La Gasca");

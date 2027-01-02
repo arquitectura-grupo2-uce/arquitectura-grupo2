@@ -75,6 +75,26 @@ class CacheDeOfertasIntegracionTest extends PruebaConDatos {
     }
 
     @Test
+    void conLaCacheLlenaUnCambioDeNombreYBarrioDelLocalSeVeSinEsperarElTTL() {
+        long negocio = crearNegocio("Cafetería Central", "La Gasca");
+        crearOferta(negocio, "Página web", "PAGINAS_WEB",
+                "MARTES", "14:00", "18:00", "Páginas web");
+
+        servicio.consultarPublicadas();
+        assertThat(redis.hasKey(CacheDeOfertas.CLAVE_PUBLICADAS)).isTrue();
+
+        // El negocio cambia nombre y barrio en PostgreSQL mientras la caché sigue llena.
+        jdbcTemplate.update(
+                "UPDATE negocio SET nombre = ?, barrio = ? WHERE cuenta_id = ?",
+                "Cafetería El Sabor", "La Mariscal", negocio);
+
+        List<Oferta> actualizadas = servicio.consultarPublicadas();
+        assertThat(actualizadas).hasSize(1);
+        assertThat(actualizadas.get(0).nombreNegocio()).isEqualTo("Cafetería El Sabor");
+        assertThat(actualizadas.get(0).barrio()).isEqualTo("La Mariscal");
+    }
+
+    @Test
     void siLaCacheTieneDatosCorruptosLeeDesdeMongoSinFallar() {
         long negocio = crearNegocio("Cafetería Central", "La Gasca");
         crearOferta(negocio, "Página web", "PAGINAS_WEB",

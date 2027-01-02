@@ -13,7 +13,11 @@ import ec.edu.uce.camello.dominio.ofertas.Oferta;
 import tools.jackson.databind.JavaType;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Caché en Redis para ofertas publicadas (TTL 30 s). Si Redis falla, el sistema lee de MongoDB. */
+/**
+ * Caché en Redis para ofertas publicadas tal como salen de MongoDB, sin el local
+ * (TTL 30 s): el nombre y barrio se enriquecen en cada lectura, así un cambio del
+ * negocio no queda viejo hasta el TTL. Si Redis falla, el sistema lee de MongoDB.
+ */
 @Component
 public class CacheDeOfertas {
 

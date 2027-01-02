@@ -112,6 +112,7 @@ docker compose up -d
 ```
 
 - `docker compose up -d` levanta PostgreSQL, MongoDB y Redis, ejecuta los contenedores de un solo uso respetando `depends_on` y `service_completed_successfully`, y espera a que el servicio final `bases-listas` dependa de todos ellos. Termina solo cuando todo está listo y devuelve un código distinto de cero si alguno falla. Los tres motores quedan encendidos.
+- No uses `--wait`: los contenedores de un solo uso terminan en 0 y `--wait` los trata como fallidos (con Docker Compose v5.8.0 devuelve salida 1 aunque todo esté bien). `up -d` ya espera toda la cadena con `depends_on`.
 - Repetir el mismo comando no duplica ni pisa datos: las bases y usuarios se crean si faltan, Flyway valida el historial y los comandos de estructura se pueden aplicar dos veces. Los datos de ejemplo se cargan solo si su base está vacía (`cuenta`, `postulacion`, `oferta` o `estudiante`), de forma atómica en PostgreSQL; si la base ya tiene datos, no se vuelven a insertar.
 - El compose se llama `camello-hexagonal` y no incluye backend ni web (son de CAM-53).
 

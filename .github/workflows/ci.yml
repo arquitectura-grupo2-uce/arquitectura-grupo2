@@ -68,6 +68,10 @@ jobs:
         run: |
           set -euo pipefail
           cp .env.example .env
+          # Sin --wait: los contenedores de un solo uso terminan en 0 y --wait los trata como fallidos.
+          docker compose up -d
+          # Repetir el comando prueba la idempotencia: no debe duplicar ni pisar datos
+          # y debe volver a terminar en 0.
           docker compose up -d
           grep -E '^(POSTGRES_PUERTO|MONGO_PUERTO|REDIS_PUERTO|POSTGRES_CLAVE_ADMIN|MONGO_CLAVE_ADMIN|CUENTAS_BD_CLAVE|POSTULACIONES_BD_CLAVE|OFERTAS_BD_CLAVE|EMPAREJAMIENTO_BD_CLAVE|REDIS_CLAVE)=' .env >> "$GITHUB_ENV"
 

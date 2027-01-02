@@ -158,7 +158,9 @@ public class BandejaDeSalidaJdbc implements BandejaDeSalida {
                 entregar(evento);
                 marcarPublicado(conexion, evento.id(), reloj.instant());
                 entregados++;
-            } catch (RuntimeException error) {
+            } catch (RuntimeException | SQLException error) {
+                // También un SQLException de marcarPublicado (por ejemplo, un trigger que falle)
+                // cuenta como fallo de entrega: se registra y no frena a las demás ofertas.
                 Instant proximo = reloj.instant().plus(esperaParaReintento(evento.intentos()));
                 String detalle = error.getMessage() == null
                         ? error.getClass().getSimpleName()
