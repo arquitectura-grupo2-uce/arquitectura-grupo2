@@ -63,19 +63,6 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Levantar las bases de la arquitectura hexagonal
-        working-directory: arquitecturas/03-hexagonal
-        run: |
-          set -euo pipefail
-          cp .env.example .env
-          # Solo las bases: no construye ni arranca backend ni web.
-          # Sin --wait: los contenedores de un solo uso terminan en 0 y --wait los trata como fallidos.
-          docker compose up -d bases-listas
-          # Repetir el comando prueba la idempotencia: no debe duplicar ni pisar datos
-          # y debe volver a terminar en 0.
-          docker compose up -d bases-listas
-          grep -E '^(POSTGRES_PUERTO|MONGO_PUERTO|REDIS_PUERTO|POSTGRES_CLAVE_ADMIN|MONGO_CLAVE_ADMIN|CUENTAS_BD_CLAVE|POSTULACIONES_BD_CLAVE|OFERTAS_BD_CLAVE|EMPAREJAMIENTO_BD_CLAVE|REDIS_CLAVE)=' .env >> "$GITHUB_ENV"
-
       - name: Compilar y probar todos los proyectos (Maven o Gradle)
         run: |
           set -euo pipefail
@@ -217,7 +204,25 @@ jobs:
   pruebas-aceptacion-hexagonal:
     name: Pruebas de aceptacion - hexagonal (8083)
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: camello
+          POSTGRES_USER: camello
+          POSTGRES_PASSWORD: camello
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     env:
+      BD_NOMBRE: camello
+      BD_USUARIO: camello
+      BD_CLAVE: camello
+      BD_PUERTO: 5432
       CUENTAS_SECRETO: secreto-de-pruebas-del-ci-camello-32-bytes
       CORREO_LOCAL_ARCHIVO: /tmp/camello-hexagonal-bandeja.log
       CUENTAS_DIRECTORIO_FOTOS: /tmp/camello-hexagonal-fotos
@@ -234,15 +239,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Levantar las bases de la arquitectura hexagonal
-        working-directory: arquitecturas/03-hexagonal
-        run: |
-          set -euo pipefail
-          cp .env.example .env
-          # Solo las bases (sin construir backend ni web): el jar se ejecuta fuera de Docker.
-          # Sin --wait: los contenedores de un solo uso terminan en 0 y --wait los trata como fallidos.
-          docker compose up -d bases-listas
-          grep -E '^(POSTGRES_PUERTO|MONGO_PUERTO|REDIS_PUERTO|POSTGRES_CLAVE_ADMIN|MONGO_CLAVE_ADMIN|CUENTAS_BD_CLAVE|POSTULACIONES_BD_CLAVE|OFERTAS_BD_CLAVE|EMPAREJAMIENTO_BD_CLAVE|REDIS_CLAVE)=' .env >> "$GITHUB_ENV"
       - name: Compilar y levantar hexagonal
         run: |
           set -euo pipefail
