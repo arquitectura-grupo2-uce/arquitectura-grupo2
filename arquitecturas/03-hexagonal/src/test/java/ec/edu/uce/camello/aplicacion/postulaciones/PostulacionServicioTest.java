@@ -27,7 +27,7 @@ import ec.edu.uce.camello.aplicacion.postulaciones.puerto.salida.HorarioAceptado
 import ec.edu.uce.camello.aplicacion.postulaciones.puerto.salida.NotaRepositorio;
 import ec.edu.uce.camello.aplicacion.postulaciones.puerto.salida.PostulacionRepositorio;
 import ec.edu.uce.camello.aplicacion.postulaciones.puerto.salida.TrabajoRepositorio;
-import ec.edu.uce.camello.aplicacion.postulaciones.puerto.salida.Transaccion;
+import ec.edu.uce.camello.aplicacion.comun.puerto.salida.Transaccion;
 import ec.edu.uce.camello.dominio.cuentas.DatosDelPostulante;
 import ec.edu.uce.camello.dominio.cuentas.Nota;
 import ec.edu.uce.camello.dominio.cuentas.NotaDelNegocio;
@@ -134,8 +134,9 @@ class PostulacionServicioTest {
     }
 
     @Test
-    void noPermitePostularAUnaOfertaCerrada() {
-        ofertas.cerrarOferta(OFERTA);
+    void noPermitePostularCuandoYaHayUnaPostulacionAceptada() {
+        long aceptada = servicio.postular(ESTUDIANTE + 1, OFERTA).id();
+        servicio.decidir(NEGOCIO, aceptada, EstadoDePostulacion.ACEPTADA);
 
         assertThatThrownBy(() -> servicio.postular(ESTUDIANTE, OFERTA))
                 .isInstanceOf(ErrorDeNegocio.class)
@@ -144,6 +145,15 @@ class PostulacionServicioTest {
                     assertThat(negocio.codigo()).isEqualTo(CodigoDeError.OFERTA_CERRADA);
                     assertThat(negocio.getMessage()).isEqualTo("Ya eligieron a otra persona.");
                 });
+    }
+
+    @Test
+    void permitePostularSiOfertasAunLaVeCerradaPeroPostulacionesNoTieneAceptada() {
+        ofertas.cerrarOferta(OFERTA);
+
+        PostulacionEnviada enviada = servicio.postular(ESTUDIANTE, OFERTA);
+
+        assertThat(enviada.ofertaId()).isEqualTo(OFERTA);
     }
 
     @Test

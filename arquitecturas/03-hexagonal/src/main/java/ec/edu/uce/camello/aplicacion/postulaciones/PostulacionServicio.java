@@ -16,7 +16,7 @@ import ec.edu.uce.camello.aplicacion.postulaciones.puerto.salida.HorarioAceptado
 import ec.edu.uce.camello.aplicacion.postulaciones.puerto.salida.NotaRepositorio;
 import ec.edu.uce.camello.aplicacion.postulaciones.puerto.salida.PostulacionRepositorio;
 import ec.edu.uce.camello.aplicacion.postulaciones.puerto.salida.TrabajoRepositorio;
-import ec.edu.uce.camello.aplicacion.postulaciones.puerto.salida.Transaccion;
+import ec.edu.uce.camello.aplicacion.comun.puerto.salida.Transaccion;
 import ec.edu.uce.camello.dominio.cuentas.DatosDelPostulante;
 import ec.edu.uce.camello.dominio.emparejamiento.Bloque;
 import ec.edu.uce.camello.dominio.emparejamiento.Dia;
@@ -76,7 +76,7 @@ public class PostulacionServicio implements Postular, ConsultarPostulaciones, De
             if (postulaciones.yaPostulo(ofertaId, estudianteId)) {
                 throw new ErrorDeNegocio(CodigoDeError.YA_POSTULASTE, "Ya postulaste a este trabajo.");
             }
-            if (oferta.estaCerrada() || postulaciones.tieneAceptada(ofertaId)) {
+            if (postulaciones.tieneAceptada(ofertaId)) {
                 throw new ErrorDeNegocio(CodigoDeError.OFERTA_CERRADA, "Ya eligieron a otra persona.");
             }
             if (recomendacion.choca()) {
@@ -139,7 +139,7 @@ public class PostulacionServicio implements Postular, ConsultarPostulaciones, De
     }
 
     private void aceptar(Postulacion postulacion, Oferta oferta) {
-        if (oferta.estaCerrada() || postulaciones.tieneAceptada(oferta.id())) {
+        if (postulaciones.tieneAceptada(oferta.id())) {
             throw new ErrorDeNegocio(CodigoDeError.OFERTA_CERRADA, "Ya elegiste a otra persona.");
         }
         if (chocaConHorarioAceptado(postulacion.estudianteId(), oferta.turno())

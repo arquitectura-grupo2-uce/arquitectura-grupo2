@@ -3,14 +3,6 @@ spring:
     name: camello-hexagonal
   config:
     import: optional:file:.env[.properties]
-  data:
-    redis:
-      host: ${REDIS_HOST:127.0.0.1}
-      port: ${REDIS_PUERTO:6380}
-      password: ${REDIS_CLAVE}
-      database: ${REDIS_BD:0}
-      connect-timeout: 2s
-      timeout: 2s
   jackson:
     deserialization:
       # Sin esto, una nota de 4.7 se guardaría como 4 sin avisar.
@@ -27,27 +19,35 @@ server:
 
 camello:
   datos:
+    prefijo-esquema: hexagonal_
     cuentas:
-      url: jdbc:postgresql://${POSTGRES_HOST:127.0.0.1}:${POSTGRES_PUERTO:5438}/${CUENTAS_BD_NOMBRE:cuentas}
-      username: ${CUENTAS_BD_USUARIO:cuentas}
-      password: ${CUENTAS_BD_CLAVE}
+      url: ${CUENTAS_BD_URL:jdbc:postgresql://${BD_HOST:localhost}:${BD_PUERTO:5435}/${BD_NOMBRE:camello}}
+      username: ${CUENTAS_BD_USUARIO:${BD_USUARIO:camello}}
+      password: ${CUENTAS_BD_CLAVE:${BD_CLAVE}}
+      hikari:
+        maximum-pool-size: 5
+        minimum-idle: 1
+    ofertas:
+      url: ${OFERTAS_BD_URL:jdbc:postgresql://${BD_HOST:localhost}:${BD_PUERTO:5435}/${BD_NOMBRE:camello}}
+      username: ${OFERTAS_BD_USUARIO:${BD_USUARIO:camello}}
+      password: ${OFERTAS_BD_CLAVE:${BD_CLAVE}}
+      hikari:
+        maximum-pool-size: 5
+        minimum-idle: 1
+    emparejamiento:
+      url: ${EMPAREJAMIENTO_BD_URL:jdbc:postgresql://${BD_HOST:localhost}:${BD_PUERTO:5435}/${BD_NOMBRE:camello}}
+      username: ${EMPAREJAMIENTO_BD_USUARIO:${BD_USUARIO:camello}}
+      password: ${EMPAREJAMIENTO_BD_CLAVE:${BD_CLAVE}}
+      hikari:
+        maximum-pool-size: 5
+        minimum-idle: 1
     postulaciones:
-      url: jdbc:postgresql://${POSTGRES_HOST:127.0.0.1}:${POSTGRES_PUERTO:5438}/${POSTULACIONES_BD_NOMBRE:postulaciones}
-      username: ${POSTULACIONES_BD_USUARIO:postulaciones}
-      password: ${POSTULACIONES_BD_CLAVE}
-    mongo:
-      host: ${MONGO_HOST:127.0.0.1}
-      puerto: ${MONGO_PUERTO:27018}
-      ofertas:
-        base: ${OFERTAS_BD_NOMBRE:ofertas}
-        auth-base: ofertas
-        usuario: ${OFERTAS_BD_USUARIO:ofertas}
-        clave: ${OFERTAS_BD_CLAVE}
-      emparejamiento:
-        base: ${EMPAREJAMIENTO_BD_NOMBRE:emparejamiento}
-        auth-base: emparejamiento
-        usuario: ${EMPAREJAMIENTO_BD_USUARIO:emparejamiento}
-        clave: ${EMPAREJAMIENTO_BD_CLAVE}
+      url: ${POSTULACIONES_BD_URL:jdbc:postgresql://${BD_HOST:localhost}:${BD_PUERTO:5435}/${BD_NOMBRE:camello}}
+      username: ${POSTULACIONES_BD_USUARIO:${BD_USUARIO:camello}}
+      password: ${POSTULACIONES_BD_CLAVE:${BD_CLAVE}}
+      hikari:
+        maximum-pool-size: 5
+        minimum-idle: 1
   bandeja:
     reintento-ms: 5000
   cuentas:

@@ -89,10 +89,14 @@ public class EmparejamientoServicio
         guardados.quitar(estudianteId, ofertaId);
     }
 
-    /** Revisa el horario del estudiante antes de aceptar. */
+    /** Revisa solo las clases del estudiante; los trabajos aceptados ya se validan en Postulaciones. */
     @Override
     public boolean sigueCabiendo(long estudianteId, long ofertaId) {
-        return !ver(estudianteId, ofertaId).choca();
+        PerfilDelEstudiante perfil = exigirPerfil(estudianteId);
+        Semana soloClases = new Semana(
+                perfil.clases().stream().map(EmparejamientoServicio::ocupacionDe).toList());
+        Bloque nuevo = EvaluadorDeOfertas.bloqueDe(ofertas.buscarOferta(ofertaId).turno());
+        return soloClases.primerChoqueCon(nuevo).isEmpty();
     }
 
     @Override

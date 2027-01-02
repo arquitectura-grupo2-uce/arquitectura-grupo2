@@ -73,7 +73,13 @@ class PostulacionControladorTest extends PruebaConDatos {
 
     @Test
     void noSePuedePostularAUnaCerradaNiAUnaQueNoExiste() throws Exception {
-        cerrarOfertaEnBase(oferta);
+        long ana = crearCuenta(Rol.ESTUDIANTE, "Ana Vaca");
+        completarPerfil(ana, List.of("Páginas web"));
+        String sesionDeAna = sesionDe(ana, Rol.ESTUDIANTE);
+        postular(sesionDeAna, oferta).andExpect(status().isCreated());
+        long deAna = jdbcPostulaciones.queryForObject(
+                "SELECT id FROM postulacion WHERE estudiante_id = ?", Long.class, ana);
+        decidir(sesionDelNegocio, deAna, "ACEPTADA").andExpect(status().isOk());
 
         esperarConflicto(postular(sesionDeDani, oferta), "OFERTA_CERRADA");
         postular(sesionDeDani, 999999999)

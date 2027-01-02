@@ -1,4 +1,4 @@
-package ec.edu.uce.camello.aplicacion.postulaciones.puerto.salida;
+package ec.edu.uce.camello.aplicacion.comun.puerto.salida;
 
 import java.util.function.Supplier;
 

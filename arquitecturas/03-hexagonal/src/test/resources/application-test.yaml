@@ -1,25 +1,22 @@
-spring:
-  data:
-    redis:
-      database: 1
-
 camello:
   datos:
+    prefijo-esquema: hexagonal_pruebas_
     cuentas:
-      url: jdbc:postgresql://${POSTGRES_HOST:127.0.0.1}:${POSTGRES_PUERTO:5438}/cuentas_pruebas
       hikari:
-        maximum-pool-size: 4
+        maximum-pool-size: 3
+        minimum-idle: 1
+    ofertas:
+      hikari:
+        maximum-pool-size: 3
+        minimum-idle: 1
+    emparejamiento:
+      hikari:
+        maximum-pool-size: 3
         minimum-idle: 1
     postulaciones:
-      url: jdbc:postgresql://${POSTGRES_HOST:127.0.0.1}:${POSTGRES_PUERTO:5438}/postulaciones_pruebas
       hikari:
-        maximum-pool-size: 4
+        maximum-pool-size: 3
         minimum-idle: 1
-    mongo:
-      ofertas:
-        base: ofertas_pruebas
-      emparejamiento:
-        base: emparejamiento_pruebas
   bandeja:
     reintento-ms: 600000
   cuentas:

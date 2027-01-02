@@ -17,7 +17,7 @@ import ec.edu.uce.camello.aplicacion.postulaciones.puerto.salida.ConsultaDeParti
 import ec.edu.uce.camello.aplicacion.postulaciones.puerto.salida.GestionDeOfertas;
 import ec.edu.uce.camello.aplicacion.postulaciones.puerto.salida.NotaRepositorio;
 import ec.edu.uce.camello.aplicacion.postulaciones.puerto.salida.TrabajoRepositorio;
-import ec.edu.uce.camello.aplicacion.postulaciones.puerto.salida.Transaccion;
+import ec.edu.uce.camello.aplicacion.comun.puerto.salida.Transaccion;
 import ec.edu.uce.camello.dominio.cuentas.DatosDelPostulante;
 import ec.edu.uce.camello.dominio.cuentas.Nota;
 import ec.edu.uce.camello.dominio.cuentas.NotaDelNegocio;
