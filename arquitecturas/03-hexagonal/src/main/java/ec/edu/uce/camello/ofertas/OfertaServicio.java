@@ -9,6 +9,7 @@ import java.time.ZoneId;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.stereotype.Service;
@@ -33,7 +34,6 @@ public class OfertaServicio {
     private final ConsultaDeCuentasServicio cuentas;
     private final CatalogoServicio catalogos;
     private final AlmacenDeFotos fotos;
-    private final CacheDeOfertas cache;
     private final Clock reloj;
 
     public OfertaServicio(
@@ -41,13 +41,11 @@ public class OfertaServicio {
             ConsultaDeCuentasServicio cuentas,
             CatalogoServicio catalogos,
             AlmacenDeFotos fotos,
-            CacheDeOfertas cache,
             Clock reloj) {
         this.ofertas = ofertas;
         this.cuentas = cuentas;
         this.catalogos = catalogos;
         this.fotos = fotos;
-        this.cache = cache;
         this.reloj = reloj;
     }
 
@@ -62,7 +60,6 @@ public class OfertaServicio {
                 datos, categorias, LocalDate.now(reloj.withZone(HORA_OFICIAL)));
 
         long ofertaId = ofertas.crear(negocioId, validada);
-        cache.invalidarPublicadas();
         Oferta creada = ofertas.buscarPorId(ofertaId)
                 .orElseThrow(() -> new IllegalStateException("No se encontró la oferta recién creada."));
         return creada.conNegocio(local.nombre(), local.barrio());
@@ -94,26 +91,19 @@ public class OfertaServicio {
                 archivo == null ? 0 : archivo.pesoEnBytes(),
                 archivo == null ? null : archivo.contenido());
         String nuevaFotoUrl = fotos.guardar(archivo.contenido(), extension);
+        Optional<String> fotoAnterior;
         try {
-            ofertas.actualizarFoto(ofertaId, nuevaFotoUrl);
+            fotoAnterior = ofertas.cambiarFoto(ofertaId, nuevaFotoUrl);
         } catch (RuntimeException error) {
             fotos.eliminar(nuevaFotoUrl);
             throw error;
         }
-        cache.invalidarPublicadas();
-        fotos.eliminar(oferta.fotoUrl());
+        fotoAnterior.ifPresent(fotos::eliminar);
         return oferta.conFoto(nuevaFotoUrl);
     }
 
     public List<Oferta> consultarPublicadas() {
-        // En caché solo va lo que sale de MongoDB, sin el local: si se guardara enriquecida,
-        // un cambio de nombre o barrio del negocio no se vería hasta que venza el TTL.
-        List<Oferta> publicadas = cache.leerPublicadas().orElseGet(() -> {
-            List<Oferta> desdeMongo = ofertas.consultarPublicadas();
-            cache.guardarPublicadas(desdeMongo);
-            return desdeMongo;
-        });
-        return enriquecerConLocales(publicadas);
+        return enriquecerConLocales(ofertas.consultarPublicadas());
     }
 
     public Oferta buscarOferta(long ofertaId) {
@@ -139,12 +129,10 @@ public class OfertaServicio {
 
     public void cerrarOferta(long ofertaId) {
         ofertas.cambiarEstado(ofertaId, Oferta.CERRADA);
-        cache.invalidarPublicadas();
     }
 
     public void reabrirOferta(long ofertaId) {
         ofertas.cambiarEstado(ofertaId, Oferta.PUBLICADA);
-        cache.invalidarPublicadas();
     }
 
     private List<Oferta> enriquecerConLocales(List<Oferta> lista) {
