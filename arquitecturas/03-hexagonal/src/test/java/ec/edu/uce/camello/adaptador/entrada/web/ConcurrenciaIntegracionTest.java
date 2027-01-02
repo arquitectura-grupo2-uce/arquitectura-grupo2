@@ -189,7 +189,7 @@ class ConcurrenciaIntegracionTest extends PruebaConDatos {
                 .findFirst().orElseThrow();
         assertThat(JSON.readTree(fallo.getResponse().getContentAsString(StandardCharsets.UTF_8))
                 .get("codigo").asString()).isEqualTo("CODIGO_INVALIDO");
-        assertThat(redis.opsForValue().get("sesion:contador")).isEqualTo("1");
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM sesion", Integer.class)).isEqualTo(1);
     }
 
     @Test

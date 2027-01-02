@@ -79,7 +79,7 @@ class CuentaControladorIntegracionTest extends IntegracionDeCuentasBase {
                 .andExpect(content().bytes(FOTO_PNG));
 
         String codigo = leerUltimoCodigo(correo);
-        CodigoEnRedis guardado = codigoEnRedis(id);
+        CodigoEnBase guardado = codigoEnBase(id);
         assertThat(guardado).isNotNull();
         assertThat(guardado.codigoHash())
                 .matches("[0-9a-f]{64}")
@@ -88,7 +88,6 @@ class CuentaControladorIntegracionTest extends IntegracionDeCuentasBase {
         assertThat(guardado.venceEn()).isEqualTo(INICIO.plus(Duration.ofMinutes(10)));
         assertThat(guardado.intentosFallidos()).isZero();
         assertThat(guardado.usadoEn()).isNull();
-        assertThat(redis.getExpire("codigo:" + id)).isGreaterThan(0L).isLessThanOrEqualTo(600L);
     }
 
     @Test
@@ -315,7 +314,7 @@ class CuentaControladorIntegracionTest extends IntegracionDeCuentasBase {
         assertThat(contarCuentas(correo)).isEqualTo(1);
         assertThat(contarFotos()).isEqualTo(fotosDespuesDelPrimero);
         assertThat(contarCorreos(correo)).isEqualTo(1);
-        assertThat(codigoEnRedis(id)).isNotNull();
+        assertThat(codigoEnBase(id)).isNotNull();
     }
 
     @Test
@@ -375,7 +374,7 @@ class CuentaControladorIntegracionTest extends IntegracionDeCuentasBase {
         assertThat(segundo).isNotEqualTo(primero);
         assertThat(contarCorreos(correo)).isGreaterThanOrEqualTo(2);
 
-        CodigoEnRedis vigente = codigoEnRedis(id);
+        CodigoEnBase vigente = codigoEnBase(id);
         assertThat(vigente).isNotNull();
         assertThat(vigente.usadoEn()).isNull();
         assertThat(vigente.creadoEn()).isEqualTo(INICIO);

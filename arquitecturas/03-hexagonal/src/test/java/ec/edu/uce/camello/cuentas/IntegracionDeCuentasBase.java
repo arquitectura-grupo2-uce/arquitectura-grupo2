@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -24,7 +25,6 @@ import javax.imageio.ImageIO;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
@@ -34,15 +34,13 @@ import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequ
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
-import com.mongodb.client.MongoDatabase;
-
 import ec.edu.uce.pruebas.ApoyoDePruebas;
 import ec.edu.uce.pruebas.ConfiguracionDeCuentasDePrueba;
 import ec.edu.uce.pruebas.ConfiguracionDeCuentasDePrueba.RelojDePrueba;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Apoyo común de las pruebas HTTP de cuentas y sesiones contra PostgreSQL y Redis reales. */
+/** Apoyo común de las pruebas HTTP de cuentas y sesiones contra PostgreSQL real. */
 @ActiveProfiles("test")
 abstract class IntegracionDeCuentasBase {
 
@@ -60,19 +58,16 @@ abstract class IntegracionDeCuentasBase {
     protected JdbcTemplate jdbc;
 
     @Autowired
+    @Qualifier("jdbcOfertas")
+    protected JdbcTemplate jdbcOfertas;
+
+    @Autowired
+    @Qualifier("jdbcEmparejamiento")
+    protected JdbcTemplate jdbcEmparejamiento;
+
+    @Autowired
     @Qualifier("jdbcPostulaciones")
     protected JdbcTemplate jdbcPostulaciones;
-
-    @Autowired
-    @Qualifier("mongoOfertas")
-    protected MongoDatabase mongoOfertas;
-
-    @Autowired
-    @Qualifier("mongoEmparejamiento")
-    protected MongoDatabase mongoEmparejamiento;
-
-    @Autowired
-    protected StringRedisTemplate redis;
 
     @Autowired
     protected SesionRepositorio sesiones;
@@ -85,7 +80,7 @@ abstract class IntegracionDeCuentasBase {
     @BeforeEach
     void prepararApoyo() throws IOException {
         ApoyoDePruebas.limpiar(
-                jdbc, jdbcPostulaciones, mongoOfertas, mongoEmparejamiento, redis);
+                jdbc, jdbcOfertas, jdbcEmparejamiento, jdbcPostulaciones);
         reloj.fijar(INICIO);
         Files.deleteIfExists(BANDEJA);
         mockMvc = MockMvcBuilders.webAppContextSetup(contexto).build();
@@ -263,21 +258,30 @@ abstract class IntegracionDeCuentasBase {
         return total == null ? 0 : total;
     }
 
-    protected CodigoEnRedis codigoEnRedis(long cuentaId) {
-        Map<Object, Object> campos = redis.opsForHash().entries("codigo:" + cuentaId);
-        if (campos.isEmpty()) {
-            return null;
-        }
-        String usadoTexto = campos.get("usadoEn") == null ? "" : campos.get("usadoEn").toString();
-        return new CodigoEnRedis(
-                campos.get("codigoHash").toString(),
-                Instant.ofEpochMilli(Long.parseLong(campos.get("creadoEn").toString())),
-                Instant.ofEpochMilli(Long.parseLong(campos.get("venceEn").toString())),
-                Integer.parseInt(campos.get("intentosFallidos").toString()),
-                usadoTexto.isEmpty() ? null : Instant.ofEpochMilli(Long.parseLong(usadoTexto)));
+    protected CodigoEnBase codigoEnBase(long cuentaId) {
+        return jdbc.query("""
+                SELECT codigo_hash, creado_en, vence_en, intentos_fallidos, usado_en
+                FROM codigo_ingreso
+                WHERE cuenta_id = ?
+                ORDER BY creado_en DESC, id DESC
+                LIMIT 1
+                """, (fila, numero) -> {
+            OffsetDateTime usado = fila.getObject("usado_en", OffsetDateTime.class);
+            return new CodigoEnBase(
+                    fila.getString("codigo_hash"),
+                    fila.getObject("creado_en", OffsetDateTime.class).toInstant(),
+                    fila.getObject("vence_en", OffsetDateTime.class).toInstant(),
+                    fila.getInt("intentos_fallidos"),
+                    usado == null ? null : usado.toInstant());
+        }, cuentaId).stream().findFirst().orElse(null);
     }
 
-    protected record CodigoEnRedis(
+    protected int contarSesiones() {
+        Integer total = jdbc.queryForObject("SELECT count(*) FROM sesion", Integer.class);
+        return total == null ? 0 : total;
+    }
+
+    protected record CodigoEnBase(
             String codigoHash,
             Instant creadoEn,
             Instant venceEn,

@@ -1,37 +1,25 @@
 package ec.edu.uce.pruebas;
 
-import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.Date;
 import java.util.List;
 import java.util.UUID;
 
-import org.bson.Document;
-import org.bson.types.Decimal128;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
-import com.mongodb.client.MongoDatabase;
-import com.mongodb.client.model.Filters;
-import com.mongodb.client.model.FindOneAndUpdateOptions;
-import com.mongodb.client.model.ReturnDocument;
-import com.mongodb.client.model.Updates;
-
 import ec.edu.uce.camello.CamelloApplication;
 import ec.edu.uce.camello.cuentas.SesionRepositorio;
 import ec.edu.uce.camello.cuentas.seguridad.TokensDeSesion;
 import ec.edu.uce.camello.dominio.cuentas.Rol;
-import ec.edu.uce.camello.ofertas.CacheDeOfertas;
 
-/** Crea estudiantes, negocios y ofertas para una prueba y limpia todas las bases de prueba al inicio. */
+/** Crea estudiantes, negocios y ofertas para una prueba y limpia los cuatro esquemas al inicio. */
 @SpringBootTest(classes = CamelloApplication.class)
 @ActiveProfiles("test")
 public abstract class PruebaConDatos {
@@ -40,25 +28,19 @@ public abstract class PruebaConDatos {
     protected JdbcTemplate jdbcTemplate;
 
     @Autowired
+    @Qualifier("jdbcOfertas")
+    protected JdbcTemplate jdbcOfertas;
+
+    @Autowired
+    @Qualifier("jdbcEmparejamiento")
+    protected JdbcTemplate jdbcEmparejamiento;
+
+    @Autowired
     @Qualifier("jdbcPostulaciones")
     protected JdbcTemplate jdbcPostulaciones;
 
     @Autowired
-    @Qualifier("mongoOfertas")
-    protected MongoDatabase mongoOfertas;
-
-    @Autowired
-    @Qualifier("mongoEmparejamiento")
-    protected MongoDatabase mongoEmparejamiento;
-
-    @Autowired
-    protected StringRedisTemplate redis;
-
-    @Autowired
     private SesionRepositorio sesiones;
-
-    @Autowired
-    private CacheDeOfertas cacheOfertas;
 
     @Autowired
     private TokensDeSesion tokens;
@@ -71,7 +53,7 @@ public abstract class PruebaConDatos {
     @BeforeEach
     void prepararPeticiones() {
         ApoyoDePruebas.limpiar(
-                jdbcTemplate, jdbcPostulaciones, mongoOfertas, mongoEmparejamiento, redis);
+                jdbcTemplate, jdbcOfertas, jdbcEmparejamiento, jdbcPostulaciones);
         mockMvc = MockMvcBuilders.webAppContextSetup(contexto).build();
     }
 
@@ -90,10 +72,11 @@ public abstract class PruebaConDatos {
     protected long crearADani() {
         long dani = crearCuenta(Rol.ESTUDIANTE, "Dani Paredes");
         completarPerfil(dani, List.of("Computadoras", "Páginas web", "Excel", "Bases de datos"));
-        mongoEmparejamiento.getCollection("estudiante").updateOne(
-                Filters.eq("_id", dani),
-                Updates.set("experiencia", new Document("SOPORTE_TECNICO", 1)),
-                new com.mongodb.client.model.UpdateOptions().upsert(true));
+        jdbcEmparejamiento.update("""
+                INSERT INTO experiencia (estudiante_id, categoria, cantidad)
+                VALUES (?, 'SOPORTE_TECNICO', 1)
+                ON CONFLICT (estudiante_id, categoria) DO UPDATE SET cantidad = 1
+                """, dani);
         return dani;
     }
 
@@ -152,113 +135,73 @@ public abstract class PruebaConDatos {
     private long insertarOferta(
             long negocioId, String titulo, String categoria, String tipo, String dia, String fecha,
             String desde, String hasta, String... habilidades) {
-        Document contador = mongoOfertas.getCollection("contador").findOneAndUpdate(
-                Filters.eq("_id", "oferta"),
-                Updates.inc("valor", 1L),
-                new FindOneAndUpdateOptions().upsert(true).returnDocument(ReturnDocument.AFTER));
-        long ofertaId = contador.getLong("valor");
-
-        Document turno = new Document("tipo", tipo)
-                .append("desde", desde)
-                .append("hasta", hasta);
-        if (dia != null) {
-            turno.append("dia", dia);
+        long ofertaId = jdbcOfertas.queryForObject("""
+                INSERT INTO oferta (
+                    negocio_id, titulo, descripcion, categoria, tipo_turno, dia, fecha,
+                    desde, hasta, pago_por_dia, forma_de_pago
+                )
+                VALUES (?, ?, 'Oferta creada para una prueba.', ?, ?, ?, ?::date, ?::time, ?::time, 15, 'EFECTIVO')
+                RETURNING id
+                """, Long.class, negocioId, titulo, categoria, tipo, dia, fecha, desde, hasta);
+        for (int i = 0; i < habilidades.length; i++) {
+            jdbcOfertas.update("""
+                    INSERT INTO oferta_habilidad (oferta_id, habilidad, orden) VALUES (?, ?, ?)
+                    """, ofertaId, habilidades[i], i + 1);
         }
-        if (fecha != null) {
-            turno.append("fecha", fecha);
-        }
-
-        Document oferta = new Document()
-                .append("_id", ofertaId)
-                .append("negocioId", negocioId)
-                .append("titulo", titulo)
-                .append("descripcion", "Oferta creada para una prueba.")
-                .append("categoria", categoria)
-                .append("turno", turno)
-                .append("pagoPorDia", new Decimal128(new BigDecimal("15")))
-                .append("formaDePago", "EFECTIVO")
-                .append("estado", "PUBLICADA")
-                .append("publicadaEn", Date.from(Instant.now()))
-                .append("habilidades", List.of(habilidades))
-                .append("tareas", List.of());
-        mongoOfertas.getCollection("oferta").insertOne(oferta);
-        cacheOfertas.invalidarPublicadas();
         return ofertaId;
     }
 
     protected void cerrarOfertaEnBase(long ofertaId) {
-        mongoOfertas.getCollection("oferta").updateOne(
-                Filters.eq("_id", ofertaId),
-                Updates.set("estado", "CERRADA"));
-        cacheOfertas.invalidarPublicadas();
+        jdbcOfertas.update("UPDATE oferta SET estado = 'CERRADA' WHERE id = ?", ofertaId);
     }
 
     protected void cerrarTodasLasOfertasEnBase() {
-        mongoOfertas.getCollection("oferta").updateMany(
-                new Document(),
-                Updates.set("estado", "CERRADA"));
-        cacheOfertas.invalidarPublicadas();
+        jdbcOfertas.update("UPDATE oferta SET estado = 'CERRADA'");
     }
 
     protected String estadoDeOfertaEnBase(long ofertaId) {
-        Document doc = mongoOfertas.getCollection("oferta")
-                .find(Filters.eq("_id", ofertaId))
-                .first();
-        return doc == null ? null : doc.getString("estado");
+        return jdbcOfertas.queryForList("SELECT estado FROM oferta WHERE id = ?", String.class, ofertaId)
+                .stream().findFirst().orElse(null);
     }
 
     protected String fotoDeOfertaEnBase(long ofertaId) {
-        Document doc = mongoOfertas.getCollection("oferta")
-                .find(Filters.eq("_id", ofertaId))
-                .first();
-        return doc == null ? null : doc.getString("fotoUrl");
+        List<String> resultados = jdbcOfertas.queryForList(
+                "SELECT foto_url FROM oferta WHERE id = ?", String.class, ofertaId);
+        return resultados.isEmpty() ? null : resultados.getFirst();
     }
 
     protected long contarOfertasDeNegocio(long negocioId) {
-        return mongoOfertas.getCollection("oferta")
-                .countDocuments(Filters.eq("negocioId", negocioId));
+        Long total = jdbcOfertas.queryForObject(
+                "SELECT count(*) FROM oferta WHERE negocio_id = ?", Long.class, negocioId);
+        return total == null ? 0L : total;
     }
 
     protected List<String> habilidadesDeOfertaEnBase(long ofertaId) {
-        Document doc = mongoOfertas.getCollection("oferta")
-                .find(Filters.eq("_id", ofertaId))
-                .first();
-        return doc == null ? List.of() : doc.getList("habilidades", String.class, List.of());
+        return jdbcOfertas.queryForList("""
+                SELECT habilidad FROM oferta_habilidad WHERE oferta_id = ? ORDER BY orden
+                """, String.class, ofertaId);
     }
 
     protected List<String> tareasDeOfertaEnBase(long ofertaId) {
-        Document doc = mongoOfertas.getCollection("oferta")
-                .find(Filters.eq("_id", ofertaId))
-                .first();
-        return doc == null ? List.of() : doc.getList("tareas", String.class, List.of());
+        return jdbcOfertas.queryForList("""
+                SELECT descripcion FROM oferta_tarea WHERE oferta_id = ? ORDER BY orden
+                """, String.class, ofertaId);
     }
 
     protected int contarBloquesOcupados(long estudianteId) {
-        Document doc = mongoEmparejamiento.getCollection("estudiante")
-                .find(Filters.eq("_id", estudianteId))
-                .first();
-        if (doc == null) {
-            return 0;
-        }
-        return doc.getList("bloques", Document.class, List.of()).size();
+        Integer total = jdbcEmparejamiento.queryForObject(
+                "SELECT count(*) FROM bloque_ocupado WHERE estudiante_id = ?", Integer.class, estudianteId);
+        return total == null ? 0 : total;
     }
 
     protected int experienciaEnBase(long estudianteId, String categoria) {
-        Document doc = mongoEmparejamiento.getCollection("estudiante")
-                .find(Filters.eq("_id", estudianteId))
-                .first();
-        if (doc == null) {
-            return 0;
-        }
-        Document experiencia = doc.get("experiencia", Document.class);
-        if (experiencia == null) {
-            return 0;
-        }
-        Number cantidad = (Number) experiencia.get(categoria);
-        return cantidad == null ? 0 : cantidad.intValue();
+        return jdbcEmparejamiento.queryForList("""
+                SELECT cantidad FROM experiencia WHERE estudiante_id = ? AND categoria = ?
+                """, Integer.class, estudianteId, categoria)
+                .stream().findFirst().orElse(0);
     }
 
-    /** Devuelve la cabecera Authorization de una sesión abierta en Redis para esa cuenta. */
+    /** Devuelve la cabecera Authorization de una sesión abierta en PostgreSQL para esa cuenta. */
     protected String sesionDe(long cuentaId, Rol rol) {
         Instant ahora = Instant.now();
         long sesionId = sesiones.reservarId();

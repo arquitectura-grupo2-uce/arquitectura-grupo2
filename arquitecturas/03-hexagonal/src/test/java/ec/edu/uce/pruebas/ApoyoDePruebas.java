@@ -1,35 +1,49 @@
 package ec.edu.uce.pruebas;
 
-import org.bson.Document;
-import org.springframework.data.redis.connection.RedisConnection;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-import com.mongodb.client.MongoDatabase;
-
-/** Limpieza compartida de las bases de prueba (PostgreSQL, MongoDB y Redis 1). */
+/** Limpieza compartida de los cuatro esquemas de prueba en PostgreSQL. */
 public final class ApoyoDePruebas {
+
+    private static final String PREFIJO_ESPERADO = "hexagonal_pruebas_";
 
     private ApoyoDePruebas() {
     }
 
     public static void limpiar(
             JdbcTemplate jdbcCuentas,
-            JdbcTemplate jdbcPostulaciones,
-            MongoDatabase mongoOfertas,
-            MongoDatabase mongoEmparejamiento,
-            StringRedisTemplate redis) {
+            JdbcTemplate jdbcOfertas,
+            JdbcTemplate jdbcEmparejamiento,
+            JdbcTemplate jdbcPostulaciones) {
+        exigirEsquemaDePruebas(jdbcCuentas);
+        exigirEsquemaDePruebas(jdbcOfertas);
+        exigirEsquemaDePruebas(jdbcEmparejamiento);
+        exigirEsquemaDePruebas(jdbcPostulaciones);
+
         jdbcPostulaciones.execute("""
                 TRUNCATE TABLE calificacion_etiqueta, calificacion, horario_aceptado,
                                trabajo, postulacion, evento_saliente
                 RESTART IDENTITY CASCADE
                 """);
-        jdbcCuentas.execute("TRUNCATE TABLE cuenta RESTART IDENTITY CASCADE");
-        mongoOfertas.getCollection("oferta").deleteMany(new Document());
-        mongoOfertas.getCollection("contador").deleteMany(new Document());
-        mongoEmparejamiento.getCollection("estudiante").deleteMany(new Document());
-        try (RedisConnection conexion = redis.getConnectionFactory().getConnection()) {
-            conexion.serverCommands().flushDb();
+        jdbcEmparejamiento.execute("""
+                TRUNCATE TABLE oferta_guardada, bloque_ocupado, experiencia, trabajo_contado
+                RESTART IDENTITY CASCADE
+                """);
+        jdbcOfertas.execute("""
+                TRUNCATE TABLE oferta_tarea, oferta_habilidad, oferta
+                RESTART IDENTITY CASCADE
+                """);
+        jdbcCuentas.execute("""
+                TRUNCATE TABLE codigo_ingreso, sesion, cuenta
+                RESTART IDENTITY CASCADE
+                """);
+    }
+
+    static void exigirEsquemaDePruebas(JdbcTemplate jdbc) {
+        String esquema = jdbc.queryForObject("SELECT current_schema()", String.class);
+        if (esquema == null || !esquema.startsWith(PREFIJO_ESPERADO)) {
+            throw new IllegalStateException(
+                    "Solo se permite limpiar esquemas " + PREFIJO_ESPERADO + "*, no: " + esquema);
         }
     }
 }

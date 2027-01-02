@@ -62,7 +62,7 @@ class SesionControladorIntegracionTest extends IntegracionDeCuentasBase {
 
         assertThat(jdbc.queryForObject(
                 "SELECT correo_verificado FROM cuenta WHERE id = ?", Boolean.class, cuentaId)).isTrue();
-        assertThat(codigoEnRedis(cuentaId).usadoEn()).isEqualTo(INICIO);
+        assertThat(codigoEnBase(cuentaId).usadoEn()).isEqualTo(INICIO);
 
         long sesionId = sesionIdDe(sesion.token());
         var sesionGuardada = sesiones.buscarPorId(sesionId).orElseThrow();
@@ -104,12 +104,12 @@ class SesionControladorIntegracionTest extends IntegracionDeCuentasBase {
                 .andExpect(jsonPath("$.detail").value("Pide un código nuevo e inténtalo otra vez."))
                 .andExpect(jsonPath("$.codigo").value("CODIGO_INVALIDO"));
 
-        CodigoEnRedis codigoGuardado = codigoEnRedis(cuentaId);
+        CodigoEnBase codigoGuardado = codigoEnBase(cuentaId);
         assertThat(codigoGuardado.intentosFallidos()).isEqualTo(1);
         assertThat(codigoGuardado.usadoEn()).isNull();
         assertThat(jdbc.queryForObject(
                 "SELECT correo_verificado FROM cuenta WHERE id = ?", Boolean.class, cuentaId)).isFalse();
-        assertThat(redis.opsForValue().get("sesion:contador")).isNull();
+        assertThat(contarSesiones()).isZero();
 
         SesionDePrueba sesion = iniciarSesion(correo, codigo);
         assertThat(sesion.cuentaId()).isEqualTo(cuentaId);
@@ -129,7 +129,7 @@ class SesionControladorIntegracionTest extends IntegracionDeCuentasBase {
                             .content(ingreso(correo, incorrecto)))
                     .andExpect(status().isUnauthorized())
                     .andExpect(jsonPath("$.codigo").value("CODIGO_INVALIDO"));
-            assertThat(codigoEnRedis(cuentaId).intentosFallidos()).isEqualTo(intento);
+            assertThat(codigoEnBase(cuentaId).intentosFallidos()).isEqualTo(intento);
         }
 
         mockMvc.perform(post("/sesiones")
@@ -138,8 +138,8 @@ class SesionControladorIntegracionTest extends IntegracionDeCuentasBase {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.codigo").value("CODIGO_INVALIDO"));
 
-        assertThat(redis.opsForValue().get("sesion:contador")).isNull();
-        assertThat(codigoEnRedis(cuentaId).usadoEn()).isNull();
+        assertThat(contarSesiones()).isZero();
+        assertThat(codigoEnBase(cuentaId).usadoEn()).isNull();
 
         pedirCodigo(correo);
         SesionDePrueba sesion = iniciarSesion(correo, leerUltimoCodigo(correo));
@@ -159,8 +159,8 @@ class SesionControladorIntegracionTest extends IntegracionDeCuentasBase {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.codigo").value("CODIGO_INVALIDO"));
 
-        assertThat(redis.opsForValue().get("sesion:contador")).isNull();
-        assertThat(codigoEnRedis(cuentaId).intentosFallidos()).isZero();
+        assertThat(contarSesiones()).isZero();
+        assertThat(codigoEnBase(cuentaId).intentosFallidos()).isZero();
 
         pedirCodigo(correo);
         String nuevo = leerUltimoCodigo(correo);
@@ -184,8 +184,8 @@ class SesionControladorIntegracionTest extends IntegracionDeCuentasBase {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.codigo").value("CODIGO_INVALIDO"));
 
-        assertThat(redis.opsForValue().get("sesion:contador")).isEqualTo("1");
-        assertThat(codigoEnRedis(cuentaId).usadoEn()).isEqualTo(INICIO);
+        assertThat(contarSesiones()).isEqualTo(1);
+        assertThat(codigoEnBase(cuentaId).usadoEn()).isEqualTo(INICIO);
     }
 
     @Test
@@ -228,7 +228,7 @@ class SesionControladorIntegracionTest extends IntegracionDeCuentasBase {
                 .andExpect(jsonPath("$.codigo").value("DATOS_INVALIDOS"))
                 .andExpect(jsonPath("$.detail").value("No pudimos leer los datos enviados."));
 
-        CodigoEnRedis codigoGuardado = codigoEnRedis(cuentaId);
+        CodigoEnBase codigoGuardado = codigoEnBase(cuentaId);
         assertThat(codigoGuardado.intentosFallidos()).isZero();
         assertThat(codigoGuardado.usadoEn()).isNull();
 
@@ -260,7 +260,7 @@ class SesionControladorIntegracionTest extends IntegracionDeCuentasBase {
         assertThat(segunda.correoVerificado()).isTrue();
         assertThat(segunda.perfilCompleto()).isFalse();
 
-        assertThat(redis.opsForValue().get("sesion:contador")).isEqualTo("1");
+        assertThat(contarSesiones()).isEqualTo(1);
         var sesionGuardada = sesiones.buscarPorId(sesionId).orElseThrow();
         assertThat(sesionGuardada.tokenRenovacionHash())
                 .matches("[0-9a-f]{64}")
@@ -321,7 +321,7 @@ class SesionControladorIntegracionTest extends IntegracionDeCuentasBase {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.codigo").value("SIN_SESION"));
 
-        assertThat(redis.opsForValue().get("sesion:contador")).isEqualTo("1");
+        assertThat(contarSesiones()).isEqualTo(1);
     }
 
     @Test
@@ -398,7 +398,7 @@ class SesionControladorIntegracionTest extends IntegracionDeCuentasBase {
         pedirCodigo(correo);
         SesionDePrueba sesionB = iniciarSesion(correo, leerUltimoCodigo(correo));
         assertThat(sesionB.tokenDeRenovacion()).isNotEqualTo(sesionA.tokenDeRenovacion());
-        assertThat(redis.opsForValue().get("sesion:contador")).isEqualTo("2");
+        assertThat(contarSesiones()).isEqualTo(2);
 
         mockMvc.perform(delete("/sesiones/actual")
                         .header(HttpHeaders.AUTHORIZATION, bearer(sesionA.token())))
@@ -436,7 +436,7 @@ class SesionControladorIntegracionTest extends IntegracionDeCuentasBase {
                         .header(HttpHeaders.AUTHORIZATION, bearer(sesionA.token())))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.codigo").value("SIN_SESION"));
-        assertThat(redis.opsForValue().get("sesion:contador")).isEqualTo("2");
+        assertThat(contarSesiones()).isEqualTo(2);
     }
 
     @Test

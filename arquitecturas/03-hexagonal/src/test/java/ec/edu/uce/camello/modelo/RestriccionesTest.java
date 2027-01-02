@@ -3,25 +3,14 @@ package ec.edu.uce.camello.modelo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.math.BigDecimal;
-import java.time.Instant;
-import java.util.Date;
-import java.util.List;
-
-import org.bson.Document;
-import org.bson.types.Decimal128;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
-
-import com.mongodb.MongoWriteException;
-import com.mongodb.client.MongoDatabase;
 
 import ec.edu.uce.pruebas.ApoyoDePruebas;
 
@@ -33,24 +22,21 @@ class RestriccionesTest {
     private JdbcTemplate jdbcTemplate;
 
     @Autowired
+    @Qualifier("jdbcOfertas")
+    private JdbcTemplate jdbcOfertas;
+
+    @Autowired
+    @Qualifier("jdbcEmparejamiento")
+    private JdbcTemplate jdbcEmparejamiento;
+
+    @Autowired
     @Qualifier("jdbcPostulaciones")
     private JdbcTemplate jdbcPostulaciones;
-
-    @Autowired
-    @Qualifier("mongoOfertas")
-    private MongoDatabase mongoOfertas;
-
-    @Autowired
-    @Qualifier("mongoEmparejamiento")
-    private MongoDatabase mongoEmparejamiento;
-
-    @Autowired
-    private StringRedisTemplate redis;
 
     @BeforeEach
     void limpiar() {
         ApoyoDePruebas.limpiar(
-                jdbcTemplate, jdbcPostulaciones, mongoOfertas, mongoEmparejamiento, redis);
+                jdbcTemplate, jdbcOfertas, jdbcEmparejamiento, jdbcPostulaciones);
     }
 
     @Test
