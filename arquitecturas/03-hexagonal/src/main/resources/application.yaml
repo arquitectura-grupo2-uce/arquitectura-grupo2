@@ -1,0 +1,42 @@
+spring:
+  application:
+    name: camello-hexagonal
+  config:
+    import: optional:file:.env[.properties]
+  datasource:
+    url: jdbc:postgresql://localhost:${BD_PUERTO}/${BD_NOMBRE}?currentSchema=hexagonal
+    username: ${BD_USUARIO}
+    password: ${BD_CLAVE}
+  flyway:
+    schemas: hexagonal
+    default-schema: hexagonal
+    create-schemas: true
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  jackson:
+    deserialization:
+      # Sin esto, una nota de 4.7 se guardaría como 4 sin avisar.
+      accept-float-as-int: false
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+
+server:
+  port: 8083
+  servlet:
+    context-path: /v1
+
+camello:
+  cuentas:
+    # Secreto obligatorio para firmar los tokens y calcular las huellas de códigos y renovaciones.
+    # Sin CUENTAS_SECRETO la aplicación no arranca, para no usar una clave conocida.
+    secreto: ${CUENTAS_SECRETO}
+    directorio-fotos: ${CUENTAS_DIRECTORIO_FOTOS:fotos}
+  correo:
+    # Bandeja de prueba local: aquí se escriben los correos que enviaría la aplicación.
+    archivo: ${CORREO_LOCAL_ARCHIVO:correo-local/bandeja.log}
+  web:
+    origenes: ${ORIGENES_WEB:http://localhost:5173,http://127.0.0.1:5173}
