@@ -29,14 +29,16 @@ Está en [diagrama-bajo-nivel.md](diagrama-bajo-nivel.md).
 
 Esta arquitectura está sincronizada cuando pasa el 100 % de las [pruebas de aceptación](../../compartido/pruebas-aceptacion/).
 
-## Servicios de Emparejamiento y Postulaciones (CAM-54)
+## Servicios (CAM-54 y CAM-55)
 
 | Servicio | Puerto | Base propia | Responsabilidad |
 | --- | --- | --- | --- |
+| Cuentas | 8085 | `cuentas` | Registro, códigos, sesiones JWT, perfiles de estudiante y negocio, catálogos y publicación de `PerfilActualizado`. |
+| Ofertas | 8086 | `ofertas` | Publicación, listado, consulta y fotos de ofertas (`/fotos/ofertas/**`). Publica `OfertaPublicada` y cierra/reabre ofertas por eventos. |
 | Emparejamiento | 8087 | `emparejamiento` | Recomendaciones, guardados, choque de horario y afinidad. Por eventos ocupa y libera el horario del estudiante y suma su experiencia. |
 | Postulaciones | 8088 | `postulaciones` | Postulaciones, trabajos y calificaciones. Decide y avisa por eventos. |
 
-Los servicios de Cuentas (8085) y Ofertas (8086) son de CAM-55 (Bruno), y el API Gateway (8084) de CAM-56 (Jhon). Ningún servicio lee la base de otro: se habla por HTTP cuando la respuesta se necesita en el momento (¿existe?, ¿está cerrada?, ¿choca?, ¿cuál es la afinidad?) y por mensajes cuando solo se avisa lo que ya pasó.
+El API Gateway (8084) corresponde a CAM-56. Ningún servicio lee la base de otro: se habla por HTTP cuando la respuesta se necesita en el momento (¿existe?, ¿está cerrada?, ¿choca?, ¿cuál es la afinidad?, ¿cuál es el negocio?) y por mensajes cuando solo se avisa lo que ya pasó.
 
 Si un servicio HTTP no contesta o responde con error, el cliente devuelve `503 SERVICIO_NO_DISPONIBLE` con el detalle «Intenta de nuevo más tarde». Igual que en el monolito, con Ofertas caído se puede entrar, ver el perfil y calificar; no se puede publicar ni postular.
 
@@ -58,7 +60,7 @@ sequenceDiagram
     P-->>E: 200 postulación ACEPTADA
     P--)MQ: PostulacionAceptada (routing postulacion.aceptada)
     MQ--)EM: ocupa el horario en bloque_ocupado
-    MQ--)O: cierra la oferta (lo implementa CAM-55)
+    MQ--)O: cierra la oferta
 ```
 
 Orden de pasos al aceptar:
@@ -67,7 +69,7 @@ Orden de pasos al aceptar:
 2. Se consulta Emparejamiento por HTTP para revisar el horario con los datos de ese momento: si no responde, `503` sin cambios; si choca, `409 CHOCA_CON_HORARIO` sin decir con qué choca.
 3. En una transacción local de Postulaciones se bloquean de una en una las postulaciones del estudiante (`SELECT ... FOR UPDATE`), se verifica que siga `ENVIADA`, se ocupa la oferta en `oferta_aceptada` (una aceptada por oferta), se revisa en `horario_aceptado` que el estudiante no tenga otro trabajo aceptado que choque con ese turno (`409 CHOCA_CON_HORARIO` si choca), se cambia el estado a `ACEPTADA`, se crea el `trabajo`, se guarda su turno en `horario_aceptado` y se guarda el evento en `evento_saliente`. Todo se confirma o se revierte junto.
 4. El publicador de la bandeja de salida manda el evento pendiente a RabbitMQ. Si el broker confirma, lo marca como enviado; si no, queda pendiente, se registra el error y se reintenta. El evento no se pierde aunque RabbitMQ esté caído.
-5. Emparejamiento y Ofertas (CAM-55) consumen el evento por sus propias colas.
+5. Emparejamiento y Ofertas consumen el evento por sus propias colas.
 
 La revisión en `horario_aceptado` es necesaria porque el evento `PostulacionAceptada` de una aceptación puede tardar en llegar a Emparejamiento (o quedar pendiente mientras RabbitMQ está caído). Si dos negocios aceptan al mismo estudiante en el mismo horario, el bloqueo por estudiante hace que la segunda aceptación espere a que confirme la primera, vea su horario guardado en Postulaciones y responda `409 CHOCA_CON_HORARIO`; nunca se crean dos trabajos que se pisen. Al deshacer la elección se borra el trabajo y, en cascada, su horario; cuando el trabajo termina, su horario deja de contar igual que Emparejamiento libera su horario ocupado.
 
@@ -102,15 +104,17 @@ Lo mismo aplica a deshacer la elección (`EleccionDeshecha`) y a terminar el tra
 ### Eventos de dominio (RabbitMQ)
 
 - Intercambio `camello.eventos`, tipo `topic`, durable. Formato del sobre (versión 1): `{"id":"uuid","tipo":"PostulacionAceptada","version":1,"ocurridoEn":"2026-12-30T15:00:00Z","datos":{...}}`.
-- El `id` del sobre es la llave de idempotencia: cada consumidor guarda los ids que procesó en su propia base y, si llega dos veces el mismo, no cambia el resultado. En Emparejamiento es la tabla `evento_procesado`, escrita en la misma transacción que el efecto.
-- Postulaciones guarda el evento en `evento_saliente` dentro de la misma transacción local que el cambio de estado y lo publica después (outbox), así que no se pierde si RabbitMQ está caído. Si se publica dos veces el mismo evento, el consumidor lo ignora por el `id`.
+- El `id` del sobre es la llave de idempotencia: cada consumidor guarda los ids que procesó en su propia base y, si llega dos veces el mismo, no cambia el resultado. En Emparejamiento y Ofertas es la tabla `evento_procesado`, escrita en la misma transacción que el efecto.
+- Cuentas, Ofertas y Postulaciones guardan sus eventos en `evento_saliente` dentro de la misma transacción local que el cambio de estado y los publican después (outbox), así que no se pierden si RabbitMQ está caído. Si se publica dos veces el mismo evento, el consumidor lo ignora por el `id`.
 
-| Tipo | Routing key | `datos` | Quién consume |
+| Tipo | Routing key | `datos` | Quién publica / consume |
 | --- | --- | --- | --- |
-| `PostulacionAceptada` | `postulacion.aceptada` | `postulacionId`, `ofertaId`, `estudianteId`, `trabajoId`, `tituloOferta`, `turno` (`{tipo, dia, fecha, desde, hasta}`), `categoria` | Emparejamiento (ocupa horario); Ofertas CAM-55 (cierra la oferta) |
-| `EleccionDeshecha` | `eleccion.deshecha` | `postulacionId`, `ofertaId`, `estudianteId`, `trabajoId` | Emparejamiento (libera horario); Ofertas CAM-55 (reabre la oferta) |
-| `TrabajoTerminado` | `trabajo.terminado` | `trabajoId`, `ofertaId`, `estudianteId`, `categoria` | Emparejamiento (libera horario y suma experiencia) |
-| `CalificacionesVisibles` | `calificaciones.visibles` | `trabajoId`, `ofertaId`, `estudianteId`, `negocioId`, `periodo` | Cuentas CAM-55 (refresca la nota visible) |
+| `PerfilActualizado` | `perfil.actualizado` | `cuentaId`, `rol` (sin sector, dirección ni correo) | Publica Cuentas al guardar perfil de estudiante o negocio |
+| `OfertaPublicada` | `oferta.publicada` | `ofertaId`, `negocioId`, `categoria` | Publica Ofertas al publicar una oferta |
+| `PostulacionAceptada` | `postulacion.aceptada` | `postulacionId`, `ofertaId`, `estudianteId`, `trabajoId`, `tituloOferta`, `turno` (`{tipo, dia, fecha, desde, hasta}`), `categoria` | Publica Postulaciones; consumen Emparejamiento (ocupa horario) y Ofertas (cierra la oferta) |
+| `EleccionDeshecha` | `eleccion.deshecha` | `postulacionId`, `ofertaId`, `estudianteId`, `trabajoId` | Publica Postulaciones; consumen Emparejamiento (libera horario) y Ofertas (reabre la oferta) |
+| `TrabajoTerminado` | `trabajo.terminado` | `trabajoId`, `ofertaId`, `estudianteId`, `categoria` | Publica Postulaciones; consume Emparejamiento (libera horario y suma experiencia) |
+| `CalificacionesVisibles` | `calificaciones.visibles` | `trabajoId`, `ofertaId`, `estudianteId`, `negocioId`, `periodo` | Publica Postulaciones; Cuentas consulta notas por HTTP con respaldo en `nota_conocida` |
 
 Ejemplo de `PostulacionAceptada`:
 
@@ -132,7 +136,7 @@ Ejemplo de `PostulacionAceptada`:
 }
 ```
 
-Emparejamiento declara la cola durable `emparejamiento.eventos` y la liga a `postulacion.aceptada`, `eleccion.deshecha` y `trabajo.terminado`. Cada consumidor debe tener su propia cola (por ejemplo, Ofertas `ofertas.eventos` ligada a `postulacion.aceptada` y `eleccion.deshecha`) para que todos reciban copia de cada evento.
+Emparejamiento declara la cola durable `emparejamiento.eventos` ligada a `postulacion.aceptada`, `eleccion.deshecha` y `trabajo.terminado`. Ofertas declara la cola durable `ofertas.eventos` ligada a `postulacion.aceptada` y `eleccion.deshecha`. Cada consumidor mantiene su propia cola para recibir copia de cada evento sin interferir con los demás.
 
 ### Endpoints internos (contrato entre servicios)
 
@@ -143,7 +147,9 @@ No se publican en el gateway; solo se llaman dentro de la red de contenedores.
 | Cuentas (CAM-55) | `GET /v1/interno/estudiantes/{id}/perfil` | `{carrera, sector, habilidades[], clases[{dia, desde, hasta, materia}], vecesPorGusto{}}`; `409 PERFIL_INCOMPLETO` si no completó el perfil | Emparejamiento |
 | Cuentas (CAM-55) | `GET /v1/interno/estudiantes/{id}/postulante` | `{id, nombre, carrera, semestre, fotoUrl, habilidades[]}` | Postulaciones |
 | Cuentas (CAM-55) | `GET /v1/interno/negocios/{id}/direccion` | `{direccion}` | Postulaciones (trabajos) |
-| Cuentas (CAM-55) | `GET /v1/interno/cuentas/{id}/rol` | `{rol}` (`ESTUDIANTE` o `EMPLEADOR`) | Postulaciones (calificaciones recibidas) |
+| Cuentas (CAM-55) | `GET /v1/interno/negocios/{id}/local` | `{nombre, barrio}`; `404 NO_EXISTE` si no completó el perfil | Ofertas |
+| Cuentas (CAM-55) | `GET /v1/interno/negocios/locales` | lista de `{negocioId, nombre, barrio}` | Ofertas |
+| Cuentas (CAM-55) | `GET /v1/interno/cuentas/{id}/rol` | `{rol}` (`ESTUDIANTE` o `EMPLEADOR`) | Ofertas y Postulaciones |
 | Ofertas (CAM-55) | `GET /v1/interno/ofertas/{id}` | `Oferta` completa; `404` si no existe | Emparejamiento y Postulaciones |
 | Ofertas (CAM-55) | `GET /v1/interno/ofertas/publicadas` | lista de `Oferta` en estado `PUBLICADA` | Emparejamiento |
 | Ofertas (CAM-55) | `GET /v1/interno/ofertas?ids=1,2,3` | lista de las `Oferta` que existan de esos ids | Postulaciones |
@@ -153,11 +159,9 @@ No se publican en el gateway; solo se llaman dentro de la red de contenedores.
 | Postulaciones (CAM-54) | `GET /v1/interno/notas/negocios/{id}` | `{promedio, cantidad}` | Cuentas |
 | Postulaciones (CAM-54) | `GET /v1/interno/negocios/{id}/estudiantes-que-trabajaron` | `{cantidad}` | Cuentas |
 
-Los endpoints de Cuentas y Ofertas están pendientes de que Bruno implemente CAM-55: este es el contrato que consumen los clientes HTTP de Emparejamiento y Postulaciones y hay que confirmarlo con él antes de fusionar esa tarjeta.
-
 ### Correr y probar en local
 
 - Cada servicio trae su `Dockerfile` (Java 21, jar ejecutable) y su `.env.example`. Las variables compartidas para el Compose de CAM-56 están en [.env.example](.env.example).
-- Pruebas automáticas: `.\mvnw.cmd test` dentro de `emparejamiento/` o `postulaciones/`. Usan H2 en modo PostgreSQL, apagan RabbitMQ (`EVENTOS_HABILITADOS=false`), simulan por HTTP a los otros servicios y sustituyen la mensajería por una de prueba; no necesitan Docker ni PostgreSQL local.
-- Arranque local con PostgreSQL y RabbitMQ reales: copiar `.env.example` como `.env`, crear una base por servicio (`emparejamiento` y `postulaciones`) y ejecutar `.\mvnw.cmd spring-boot:run`. Emparejamiento escucha en 8087 y Postulaciones en 8088. Ambos arrancan aunque RabbitMQ esté caído y reintentan en segundo plano.
+- Pruebas automáticas: `.\mvnw.cmd test` dentro de `cuentas/`, `ofertas/`, `emparejamiento/` o `postulaciones/`. Usan H2 en modo PostgreSQL, apagan RabbitMQ (`EVENTOS_HABILITADOS=false`), simulan por HTTP a los otros servicios y sustituyen la mensajería por una de prueba; no necesitan Docker ni PostgreSQL local.
+- Arranque local con PostgreSQL y RabbitMQ reales: copiar `.env.example` como `.env` en cada servicio, crear una base por servicio (`cuentas`, `ofertas`, `emparejamiento` y `postulaciones`) y ejecutar `.\mvnw.cmd spring-boot:run`. Cuentas escucha en 8085, Ofertas en 8086, Emparejamiento en 8087 y Postulaciones en 8088. Todos arrancan y responden aunque RabbitMQ esté caído y reintentan en segundo plano.
 - El CI (`backend`) ejecuta `mvnw test` en cada `pom.xml` bajo `arquitecturas/` y no levanta RabbitMQ; las pruebas de estos servicios no dependen de él.
