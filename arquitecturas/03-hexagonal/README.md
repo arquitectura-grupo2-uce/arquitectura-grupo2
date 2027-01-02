@@ -19,8 +19,8 @@ El dominio queda en el centro y no depende de nada externo. Se comunica con el m
 ## Estado de avance
 
 - **CAM-50:** base en el puerto `8083` con el esquema `hexagonal` en PostgreSQL (migraciones `V1`–`V7`). Se convirtieron a hexagonal `emparejamiento` y `postulaciones` con sus modelos en `dominio`, casos de uso y puertos en `aplicacion`, controladores en `adaptador.entrada.web`, repositorios JDBC en `adaptador.salida.persistencia`, adaptadores puente en `adaptador.entrada.heredado` y `adaptador.salida.heredado`, y cableado `@Bean` en `configuracion`.
+- **CAM-52:** adaptadores en memoria en `src/test` (`adaptador.salida.memoria`) y pruebas de los casos de uso que corren sin Docker. La web ya deja elegir la arquitectura en la entrada.
 - **Pendiente (CAM-51):** migrar `catalogos`, `cuentas` y `ofertas` al enfoque hexagonal y reemplazar los adaptadores heredados.
-- **Pendiente (CAM-52):** adaptadores en memoria para probar los casos de uso sin base de datos y elegir la hexagonal desde la web.
 - **CAM-53:** la base, el backend y la web se levantan juntos con Docker Compose; la prueba de arquitectura `DireccionDeDependenciasTest` (ArchUnit) se ejecuta en el CI junto con las [pruebas de aceptación](../../compartido/pruebas-aceptacion/) contra el puerto `8083`.
 
 ## Paquetes
@@ -119,6 +119,23 @@ $env:API_URL = 'http://localhost:8083/v1'
 $env:CORREO_DOCKER_CONTENEDOR = 'camello-hexagonal-correo-1'
 node --test compartido/pruebas-aceptacion/aceptacion.test.mjs
 ```
+
+## Probar los casos de uso sin base de datos
+
+Cada puerto de salida tiene dos adaptadores: el de siempre, que usa PostgreSQL o los módulos heredados, y uno en memoria, que guarda todo en listas y mapas. `CamelloEnMemoria` arma los mismos casos de uso con los adaptadores en memoria, igual que hace `configuracion` con los reales. Para eso no se cambió nada en `dominio` ni en `aplicacion`.
+
+```powershell
+.\mvnw.cmd -B test "-Dtest=*EnMemoriaTest"
+```
+
+Estas pruebas corren con Docker apagado. Recorren postular, aceptar, deshacer, terminar y calificar por los puertos de entrada.
+
+- `ContratoDePostulacionRepositorio` tiene las pruebas que debe pasar cualquier adaptador de ese puerto. Las heredan el de memoria y el de PostgreSQL, así sabemos que los dos se portan igual.
+- `TransaccionEnMemoria` no deshace los cambios si algo falla. Eso, los bloqueos y las consultas SQL se siguen probando con PostgreSQL.
+
+## Elegirla desde la web
+
+En la entrada de la web, la lista **Arquitectura** cambia el backend que responde. Elige «Hexagonal» con el backend encendido en el `8083`. Cada arquitectura guarda su propia sesión, así que hay que entrar la primera vez en cada una.
 
 ## A favor y en contra
 

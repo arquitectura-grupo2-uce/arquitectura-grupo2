@@ -12,6 +12,8 @@ VITE_API_URL=http://localhost:8083/v1   # por ejemplo, la arquitectura hexagonal
 
 Copia `web/.env.example` a `web/.env` y pon el puerto de la arquitectura que vas a probar (`8081` monolítica, `8082` modular, `8083` hexagonal, `8084` microservicios). Si `VITE_API_URL` está vacío o no existe `.env`, la web usa **datos de ejemplo** y no necesita backend.
 
+También se puede cambiar en la entrada, con la lista **Arquitectura**. Lo que se elige ahí gana a `VITE_API_URL`.
+
 Cada arquitectura guarda su propia sesión. El backend debe permitir peticiones desde la dirección de la web (CORS).
 
 ## Pantallas de la versión 1
