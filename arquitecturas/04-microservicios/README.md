@@ -159,6 +159,26 @@ No se publican en el gateway; solo se llaman dentro de la red de contenedores.
 | Postulaciones (CAM-54) | `GET /v1/interno/notas/negocios/{id}` | `{promedio, cantidad}` | Cuentas |
 | Postulaciones (CAM-54) | `GET /v1/interno/negocios/{id}/estudiantes-que-trabajaron` | `{cantidad}` | Cuentas |
 
+### Levantar todo con un comando (CAM-56)
+
+Necesitas Docker Desktop encendido. Desde esta carpeta:
+
+```powershell
+docker compose up -d --build --wait
+```
+
+| Qué | Dónde |
+| --- | --- |
+| Web | `http://localhost:5173` |
+| API, por el gateway | `http://localhost:8084/v1` |
+| Panel de RabbitMQ | `http://localhost:15672` (usuario y clave de `.env.example`) |
+
+Cada servicio tiene su propia base en su propio contenedor. Solo el gateway, la web y el panel de RabbitMQ se ven desde fuera. El código de ingreso sale con `docker compose logs correo`. Para apagar todo sin perder los datos, usa `docker compose down`.
+
+La tabla con las 29 operaciones y el servicio que atiende cada una está en el [README del gateway](gateway/README.md).
+
+El CI levanta este mismo `compose.yaml` y corre las pruebas de aceptación contra el `8084`. Pasan los 14 bloques.
+
 ### Correr y probar en local
 
 - Cada servicio trae su `Dockerfile` (Java 21, jar ejecutable) y su `.env.example`. Las variables compartidas para el Compose de CAM-56 están en [.env.example](.env.example).

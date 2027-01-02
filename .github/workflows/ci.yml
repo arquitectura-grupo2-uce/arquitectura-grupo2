@@ -328,3 +328,30 @@ jobs:
         run: |
           if [ "${{ job.status }}" = "failure" ] && [ -f /tmp/camello-modular.log ]; then tail -n 100 /tmp/camello-modular.log; fi
           if [ -n "${BACKEND_PID:-}" ]; then kill "$BACKEND_PID" || true; fi
+
+  pruebas-aceptacion-microservicios:
+    name: Pruebas de aceptacion - microservicios (8084)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: arquitecturas/04-microservicios
+    steps:
+      - name: Descargar codigo
+        uses: actions/checkout@v4
+      - name: Configurar Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Levantar los servicios, sus bases y la mensajeria
+        run: docker compose up -d --build --wait --wait-timeout 300
+      - name: Ejecutar pruebas de aceptacion
+        env:
+          API_URL: http://localhost:8084/v1
+          CORREO_DOCKER_CONTENEDOR: camello-microservicios-correo-1
+        run: node --test ../../compartido/pruebas-aceptacion/aceptacion.test.mjs
+      - name: Mostrar los registros si fallo
+        if: failure()
+        run: docker compose logs --tail 200
+      - name: Apagar todo
+        if: always()
+        run: docker compose down -v

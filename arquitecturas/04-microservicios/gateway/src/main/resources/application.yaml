@@ -1,0 +1,26 @@
+spring:
+  application:
+    name: camello-gateway
+  config:
+    import: optional:file:.env[.properties]
+  servlet:
+    multipart:
+      # El gateway pasa los formularios tal como llegan. Los revisa el servicio que los recibe.
+      enabled: false
+
+server:
+  port: ${PUERTO:8084}
+  servlet:
+    context-path: /v1
+
+camello:
+  web:
+    origenes: ${ORIGENES_WEB:http://localhost:5173,http://127.0.0.1:5173}
+  servicios:
+    cuentas: ${CUENTAS_URL:http://localhost:8085}
+    ofertas: ${OFERTAS_URL:http://localhost:8086}
+    emparejamiento: ${EMPAREJAMIENTO_URL:http://localhost:8087}
+    postulaciones: ${POSTULACIONES_URL:http://localhost:8088}
+  tiempo-conexion-ms: ${GATEWAY_TIEMPO_CONEXION_MS:1500}
+  # Más que los 3 s que un servicio espera a otro, para que su propia respuesta alcance a llegar.
+  tiempo-respuesta-ms: ${GATEWAY_TIEMPO_RESPUESTA_MS:10000}
