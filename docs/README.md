@@ -9,6 +9,7 @@
 | [Diagramas](diagramas/) | Los nueve diagramas que cada integrante debe poder explicar |
 | [Decisiones de arquitectura](adr/) | Registro de decisiones (ADR): qué decidimos y por qué |
 | [Métricas de comparación](comparacion/metricas.md) | Cómo vamos a comparar las siete arquitecturas |
+| [Resultados de la comparación](comparacion/resultados.md) | La tabla de las cuatro arquitecturas del sprint 2, con lo medido y lo pendiente |
 
 ## Metodología: DDD
 
