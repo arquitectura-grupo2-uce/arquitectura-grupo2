@@ -12,7 +12,7 @@ import ec.edu.uce.camello.cuentas.seguridad.TokensDeSesion;
 
 /** Genera un código de 4 números, anula los anteriores y lo envía al correo. */
 @Service
-public class EmisorDeCodigos {
+class EmisorDeCodigos {
 
     private static final String ASUNTO = "Tu código de ingreso a Camello";
 

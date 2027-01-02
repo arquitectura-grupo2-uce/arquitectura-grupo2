@@ -17,14 +17,30 @@ Un solo despliegue, pero dividido por dentro en módulos que siguen los contexto
 ## Estado de avance
 
 - **CAM-46:** base en el puerto `8082` con esquema por defecto `modular` y módulos `emparejamiento` y `postulaciones` aislados mediante `V8__esquemas_emparejamiento_y_postulaciones.sql` (sin modificar `V1`–`V7`). Se exponen `EmparejamientoApi` (consumida por `postulaciones`) y `PostulacionesApi`.
-- **CAM-48:** la web, el backend y la base se levantan juntos con Docker Compose; la web apunta al `8082` y los datos de ejemplo se cargan en `modular`, `postulaciones` y `emparejamiento`.
-- **Pendiente (CAM-47):** aislar `cuentas` y `ofertas` (y `catalogos` si aplica) en una migración `V9`, exponer sus interfaces públicas y activar la prueba automática de fronteras entre módulos en el CI.
+- **CAM-47:** módulos `cuentas` y `ofertas` aislados mediante `V9__esquemas_cuentas_y_ofertas.sql`. Se exponen `CuentasApi` y `OfertasApi`, y sus repositorios y servicios dejan de ser públicos (menos `SesionServicio`, que lo usa el paquete `seguridad` del mismo módulo).
+- **CAM-48:** la web, el backend y la base se levantan juntos con Docker Compose; la web apunta al `8082` y los datos de ejemplo se cargan en los esquemas de cada módulo.
+- **CAM-49:** fronteras entre módulos verificadas con ArchUnit (`FronterasDeModulosTest`) y job `pruebas-aceptacion-modular` en el CI contra el puerto `8082`.
+
+## Qué puede usar un módulo de otro
+
+| Módulo | Interfaz pública | También se puede usar |
+| --- | --- | --- |
+| Cuentas | `CuentasApi` | Los datos que devuelve, `ArchivoDeFoto`, `Rol`, y de `seguridad`: `Publico`, `RequiereRol` y `SesionAutenticada`. |
+| Ofertas | `OfertasApi` | `Oferta` y `Turno`. |
+| Emparejamiento | `EmparejamientoApi` | `Recomendacion`, `Afinidad` y `Choque`. |
+| Postulaciones | `PostulacionesApi` | Los datos que devuelve. |
+
+Cuentas necesita las notas, pero no puede depender de Postulaciones porque se formaría un ciclo. Por eso declara `HistorialDelNegocio` y `NotasDeEstudiantes`, y Postulaciones los implementa.
+
+`catalogos` son listas fijas que todos leen a través de `CatalogoServicio`, así que se quedan en el esquema `modular`.
 
 ## Esquemas de base de datos
 
 | Esquema | Tablas |
 | --- | --- |
-| `modular` | Esquema por defecto de Flyway y tablas pendientes de migrar en CAM-47 (`cuentas`, `ofertas` y `catalogos`). |
+| `modular` | Esquema por defecto de Flyway y las listas de `catalogos`. |
+| `cuentas` | `cuenta`, `estudiante`, `estudiante_habilidad`, `clase`, `eleccion`, `negocio`, `negocio_rasgo`, `codigo_ingreso`, `sesion`. |
+| `ofertas` | `oferta`, `oferta_habilidad`, `oferta_tarea`. |
 | `emparejamiento` | `oferta_guardada`, `bloque_ocupado`, `experiencia`. |
 | `postulaciones` | `postulacion`, `trabajo`, `calificacion`, `calificacion_etiqueta`. |
 
@@ -54,7 +70,7 @@ docker compose down
 
 ### Datos de ejemplo
 
-Con el entorno arriba, los datos de ejemplo se cargan en los esquemas `modular`, `postulaciones` y `emparejamiento`. Los comandos, que sirven el mismo archivo que las demás arquitecturas, están en [datos/README.md](../../datos/README.md#cómo-cargarlos).
+Con el entorno arriba, los datos de ejemplo se cargan en los esquemas `modular`, `cuentas`, `ofertas`, `postulaciones` y `emparejamiento`. Los comandos, que sirven el mismo archivo que las demás arquitecturas, están en [datos/README.md](../../datos/README.md#cómo-cargarlos).
 
 ### Pruebas
 

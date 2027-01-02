@@ -89,10 +89,10 @@ class NegocioControladorIntegracionTest extends PruebaConDatos {
                 .andExpect(jsonPath("$.codigo").value("SIN_PERMISO"));
 
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM negocio WHERE cuenta_id = ? AND nombre IS NOT NULL",
+                "SELECT count(*) FROM cuentas.negocio WHERE cuenta_id = ? AND nombre IS NOT NULL",
                 Integer.class, estudiante)).isZero();
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM negocio WHERE cuenta_id = ? AND nombre IS NOT NULL",
+                "SELECT count(*) FROM cuentas.negocio WHERE cuenta_id = ? AND nombre IS NOT NULL",
                 Integer.class, empleador)).isZero();
         verMiNegocio(sesionEmpleador).andExpect(status().isOk());
     }
@@ -113,13 +113,13 @@ class NegocioControladorIntegracionTest extends PruebaConDatos {
         guardar(sesionB, deB).andExpect(status().isOk());
 
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT nombre FROM negocio WHERE cuenta_id = ?", String.class, negocioA))
+                "SELECT nombre FROM cuentas.negocio WHERE cuenta_id = ?", String.class, negocioA))
                 .isEqualTo("Librería El Portal");
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT direccion FROM negocio WHERE cuenta_id = ?", String.class, negocioA))
+                "SELECT direccion FROM cuentas.negocio WHERE cuenta_id = ?", String.class, negocioA))
                 .isEqualTo("Calle de ejemplo N24-10");
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT nombre FROM negocio WHERE cuenta_id = ?", String.class, negocioB))
+                "SELECT nombre FROM cuentas.negocio WHERE cuenta_id = ?", String.class, negocioB))
                 .isEqualTo("Cafetería La Gasca");
 
         String sesionEstudiante = sesionDe(crearCuenta(Rol.ESTUDIANTE, "Ana Pérez"), Rol.ESTUDIANTE);
@@ -136,7 +136,7 @@ class NegocioControladorIntegracionTest extends PruebaConDatos {
         long negocio = crearCuenta(Rol.EMPLEADOR, "Raúl Mena");
         String sesion = sesionDe(negocio, Rol.EMPLEADOR);
         jdbcTemplate.update(
-                "UPDATE cuenta SET creada_en = TIMESTAMPTZ '2026-10-06 04:30:00+00' WHERE id = ?",
+                "UPDATE cuentas.cuenta SET creada_en = TIMESTAMPTZ '2026-10-06 04:30:00+00' WHERE id = ?",
                 negocio);
         String correo = cuentas.buscarPorId(negocio).orElseThrow().correo();
         assertThat(cuentas.perfilCompleto(negocio, Rol.EMPLEADOR)).isFalse();
@@ -177,7 +177,7 @@ class NegocioControladorIntegracionTest extends PruebaConDatos {
         assertThat(cuentas.perfilCompleto(negocio, Rol.EMPLEADOR)).isTrue();
         Map<String, Object> fila = jdbcTemplate.queryForMap("""
                 SELECT nombre, tipo, barrio, direccion, revision_identidad, revision_direccion
-                FROM negocio WHERE cuenta_id = ?
+                FROM cuentas.negocio WHERE cuenta_id = ?
                 """, negocio);
         assertThat(fila.get("nombre")).isEqualTo("Librería El Portal");
         assertThat(fila.get("tipo")).isEqualTo("Librería");
@@ -275,7 +275,7 @@ class NegocioControladorIntegracionTest extends PruebaConDatos {
                 "HORARIO_FIJO", "A_TU_RITMO");
         assertThat(rasgosDe(negocio, "PROMESA")).isEmpty();
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM negocio_rasgo WHERE negocio_id = ?", Integer.class, negocio))
+                "SELECT count(*) FROM cuentas.negocio_rasgo WHERE negocio_id = ?", Integer.class, negocio))
                 .isEqualTo(6);
     }
 
@@ -306,7 +306,7 @@ class NegocioControladorIntegracionTest extends PruebaConDatos {
                 .andExpect(jsonPath("$.negocio.seguridad.direccion").value("NO_PEDIDA"));
 
         jdbcTemplate.update(
-                "UPDATE negocio SET revision_identidad = 'REVISADA' WHERE cuenta_id = ?", negocio);
+                "UPDATE cuentas.negocio SET revision_identidad = 'REVISADA' WHERE cuenta_id = ?", negocio);
 
         Map<String, Object> pideAmbas = negocioValido();
         pideAmbas.put("pideRevisionDe", List.of("IDENTIDAD", "DIRECCION"));
@@ -321,10 +321,10 @@ class NegocioControladorIntegracionTest extends PruebaConDatos {
                 .andExpect(jsonPath("$.negocio.seguridad.direccion").value("EN_REVISION"));
 
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT revision_identidad FROM negocio WHERE cuenta_id = ?", String.class, negocio))
+                "SELECT revision_identidad FROM cuentas.negocio WHERE cuenta_id = ?", String.class, negocio))
                 .isEqualTo("REVISADA");
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT revision_direccion FROM negocio WHERE cuenta_id = ?", String.class, negocio))
+                "SELECT revision_direccion FROM cuentas.negocio WHERE cuenta_id = ?", String.class, negocio))
                 .isEqualTo("EN_REVISION");
     }
 
@@ -349,10 +349,10 @@ class NegocioControladorIntegracionTest extends PruebaConDatos {
                 "nombreNegocio", "tipo", "barrio", "direccion",
                 "buscaAyudaEn", "estilos", "promesas");
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM negocio WHERE cuenta_id = ? AND nombre IS NOT NULL",
+                "SELECT count(*) FROM cuentas.negocio WHERE cuenta_id = ? AND nombre IS NOT NULL",
                 Integer.class, negocio)).isZero();
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM negocio_rasgo WHERE negocio_id = ?", Integer.class, negocio))
+                "SELECT count(*) FROM cuentas.negocio_rasgo WHERE negocio_id = ?", Integer.class, negocio))
                 .isZero();
 
         mockMvc.perform(put("/negocios/yo")
@@ -389,10 +389,10 @@ class NegocioControladorIntegracionTest extends PruebaConDatos {
                 "nombreNegocio", "buscaAyudaEn", "estilos", "promesas",
                 "direccion", "pideRevisionDe");
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM negocio WHERE cuenta_id = ? AND nombre IS NOT NULL",
+                "SELECT count(*) FROM cuentas.negocio WHERE cuenta_id = ? AND nombre IS NOT NULL",
                 Integer.class, negocio)).isZero();
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM negocio_rasgo WHERE negocio_id = ?", Integer.class, negocio))
+                "SELECT count(*) FROM cuentas.negocio_rasgo WHERE negocio_id = ?", Integer.class, negocio))
                 .isZero();
 
         guardar(sesion, negocioValido()).andExpect(status().isOk());
@@ -429,7 +429,7 @@ class NegocioControladorIntegracionTest extends PruebaConDatos {
         assertThat(rasgosDe(negocio, "PROMESA"))
                 .containsExactlyInAnyOrder("FALTAR_EN_EXAMENES", "DA_ALMUERZO");
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM negocio_rasgo WHERE negocio_id = ?", Integer.class, negocio))
+                "SELECT count(*) FROM cuentas.negocio_rasgo WHERE negocio_id = ?", Integer.class, negocio))
                 .isEqualTo(9);
     }
 
@@ -468,10 +468,10 @@ class NegocioControladorIntegracionTest extends PruebaConDatos {
                         .value("El texto contiene un carácter no permitido."));
 
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM negocio WHERE cuenta_id = ? AND nombre IS NOT NULL",
+                "SELECT count(*) FROM cuentas.negocio WHERE cuenta_id = ? AND nombre IS NOT NULL",
                 Integer.class, negocio)).isZero();
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM negocio_rasgo WHERE negocio_id = ?", Integer.class, negocio))
+                "SELECT count(*) FROM cuentas.negocio_rasgo WHERE negocio_id = ?", Integer.class, negocio))
                 .isZero();
 
         guardar(sesion, negocioValido()).andExpect(status().isOk());
@@ -602,7 +602,7 @@ class NegocioControladorIntegracionTest extends PruebaConDatos {
 
     private List<String> rasgosDe(long negocioId, String tipo) {
         return jdbcTemplate.queryForList("""
-                SELECT valor FROM negocio_rasgo
+                SELECT valor FROM cuentas.negocio_rasgo
                 WHERE negocio_id = ? AND tipo = ?
                 ORDER BY valor
                 """, String.class, negocioId, tipo);

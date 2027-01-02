@@ -39,16 +39,16 @@ class RestriccionesTest {
         String hash = "hash-de-un-codigo-de-4-numeros";
 
         jdbcTemplate.update("""
-                INSERT INTO codigo_ingreso (cuenta_id, codigo_hash, vence_en)
+                INSERT INTO cuentas.codigo_ingreso (cuenta_id, codigo_hash, vence_en)
                 VALUES (?, ?, now() + interval '10 minutes')
                 """, primera, hash);
         jdbcTemplate.update("""
-                INSERT INTO codigo_ingreso (cuenta_id, codigo_hash, vence_en)
+                INSERT INTO cuentas.codigo_ingreso (cuenta_id, codigo_hash, vence_en)
                 VALUES (?, ?, now() + interval '10 minutes')
                 """, segunda, hash);
 
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM codigo_ingreso WHERE codigo_hash = ?", Integer.class, hash))
+                "SELECT count(*) FROM cuentas.codigo_ingreso WHERE codigo_hash = ?", Integer.class, hash))
                 .isEqualTo(2);
     }
 
@@ -73,7 +73,7 @@ class RestriccionesTest {
     void rechazaUnEstudianteConCarreraFueraDelCatalogo() {
         long cuentaId = crearCuenta("ESTUDIANTE", "carrera@uce.edu.ec");
         assertThatThrownBy(() -> jdbcTemplate.update("""
-                INSERT INTO estudiante (cuenta_id, carrera, semestre, fecha_nacimiento)
+                INSERT INTO cuentas.estudiante (cuenta_id, carrera, semestre, fecha_nacimiento)
                 VALUES (?, 'Carrera Inventada', 5, DATE '2003-05-10')
                 """, cuentaId))
                 .isInstanceOf(DataIntegrityViolationException.class)
@@ -84,7 +84,7 @@ class RestriccionesTest {
     void rechazaUnSemestreFueraDeRango() {
         long cuentaId = crearCuenta("ESTUDIANTE", "semestre@uce.edu.ec");
         assertThatThrownBy(() -> jdbcTemplate.update("""
-                INSERT INTO estudiante (cuenta_id, carrera, semestre, fecha_nacimiento)
+                INSERT INTO cuentas.estudiante (cuenta_id, carrera, semestre, fecha_nacimiento)
                 VALUES (?, 'Pedagogía', 11, DATE '2003-05-10')
                 """, cuentaId))
                 .isInstanceOf(DataIntegrityViolationException.class)
@@ -95,7 +95,7 @@ class RestriccionesTest {
     void rechazaUnaClaseQueTerminaAntesDeEmpezar() {
         long estudianteId = crearEstudiante("clase@uce.edu.ec");
         assertThatThrownBy(() -> jdbcTemplate.update("""
-                INSERT INTO clase (estudiante_id, dia, desde, hasta, materia)
+                INSERT INTO cuentas.clase (estudiante_id, dia, desde, hasta, materia)
                 VALUES (?, 'LUNES', '11:00', '09:00', 'Programación Web')
                 """, estudianteId))
                 .isInstanceOf(DataIntegrityViolationException.class)
@@ -106,7 +106,7 @@ class RestriccionesTest {
     void rechazaUnaClaseConHoraQueNoEsEnPuntoNiMedia() {
         long estudianteId = crearEstudiante("hora@uce.edu.ec");
         assertThatThrownBy(() -> jdbcTemplate.update("""
-                INSERT INTO clase (estudiante_id, dia, desde, hasta, materia)
+                INSERT INTO cuentas.clase (estudiante_id, dia, desde, hasta, materia)
                 VALUES (?, 'LUNES', '09:15', '10:00', 'Programación Web')
                 """, estudianteId))
                 .isInstanceOf(DataIntegrityViolationException.class)
@@ -117,7 +117,7 @@ class RestriccionesTest {
     void rechazaUnaHabilidadDeEstudianteConMenosDeDosLetras() {
         long estudianteId = crearEstudiante("habilidad@uce.edu.ec");
         assertThatThrownBy(() -> jdbcTemplate.update("""
-                INSERT INTO estudiante_habilidad (estudiante_id, habilidad, orden)
+                INSERT INTO cuentas.estudiante_habilidad (estudiante_id, habilidad, orden)
                 VALUES (?, 'X', 1)
                 """, estudianteId))
                 .isInstanceOf(DataIntegrityViolationException.class)
@@ -131,23 +131,23 @@ class RestriccionesTest {
         long ofertaId = crearOferta(negocioId);
 
         jdbcTemplate.update("""
-                INSERT INTO estudiante_habilidad (estudiante_id, habilidad, orden)
+                INSERT INTO cuentas.estudiante_habilidad (estudiante_id, habilidad, orden)
                 VALUES (?, 'Inventario', 1)
                 """, estudianteId);
         jdbcTemplate.update("""
-                INSERT INTO oferta_habilidad (oferta_id, habilidad, orden)
+                INSERT INTO ofertas.oferta_habilidad (oferta_id, habilidad, orden)
                 VALUES (?, 'Inventario', 1)
                 """, ofertaId);
         jdbcTemplate.update("""
-                INSERT INTO negocio_rasgo (negocio_id, tipo, valor)
+                INSERT INTO cuentas.negocio_rasgo (negocio_id, tipo, valor)
                 VALUES (?, 'BUSCA_AYUDA', 'Inventario')
                 """, negocioId);
 
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM estudiante_habilidad WHERE estudiante_id = ?", Integer.class, estudianteId))
+                "SELECT count(*) FROM cuentas.estudiante_habilidad WHERE estudiante_id = ?", Integer.class, estudianteId))
                 .isEqualTo(1);
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM oferta_habilidad WHERE oferta_id = ?", Integer.class, ofertaId))
+                "SELECT count(*) FROM ofertas.oferta_habilidad WHERE oferta_id = ?", Integer.class, ofertaId))
                 .isEqualTo(1);
     }
 
@@ -155,7 +155,7 @@ class RestriccionesTest {
     void rechazaUnNegocioConBarrioFueraDelCatalogo() {
         long cuentaId = crearCuenta("EMPLEADOR", "barrio@ejemplo.ec");
         assertThatThrownBy(() -> jdbcTemplate.update("""
-                INSERT INTO negocio (cuenta_id, nombre, tipo, barrio, direccion)
+                INSERT INTO cuentas.negocio (cuenta_id, nombre, tipo, barrio, direccion)
                 VALUES (?, 'Negocio de Prueba', 'Minimarket', 'Barrio Inventado', 'Calle de Prueba 123')
                 """, cuentaId))
                 .isInstanceOf(DataIntegrityViolationException.class)
@@ -166,7 +166,7 @@ class RestriccionesTest {
     void rechazaUnEstiloDeNegocioFueraDelContrato() {
         long negocioId = crearNegocio("estilo@ejemplo.ec");
         assertThatThrownBy(() -> jdbcTemplate.update("""
-                INSERT INTO negocio_rasgo (negocio_id, tipo, valor)
+                INSERT INTO cuentas.negocio_rasgo (negocio_id, tipo, valor)
                 VALUES (?, 'ESTILO', 'ESTILO_INVENTADO')
                 """, negocioId))
                 .isInstanceOf(DataIntegrityViolationException.class)
@@ -177,7 +177,7 @@ class RestriccionesTest {
     void rechazaUnaOfertaDeUnDiaConDiaDeLaSemana() {
         long negocioId = crearNegocio("turno@ejemplo.ec");
         assertThatThrownBy(() -> jdbcTemplate.update("""
-                INSERT INTO oferta (
+                INSERT INTO ofertas.oferta (
                     negocio_id, titulo, descripcion, categoria, tipo_turno, dia, fecha,
                     desde, hasta, pago_por_dia, forma_de_pago
                 )
@@ -193,7 +193,7 @@ class RestriccionesTest {
     void rechazaUnaOfertaConPagoFueraDeRango() {
         long negocioId = crearNegocio("pago@ejemplo.ec");
         assertThatThrownBy(() -> jdbcTemplate.update("""
-                INSERT INTO oferta (
+                INSERT INTO ofertas.oferta (
                     negocio_id, titulo, descripcion, categoria, tipo_turno, dia,
                     desde, hasta, pago_por_dia, forma_de_pago
                 )
@@ -303,7 +303,7 @@ class RestriccionesTest {
 
     private long crearCuenta(String rol, String correo) {
         return jdbcTemplate.queryForObject("""
-                INSERT INTO cuenta (rol, nombre, correo, foto_url)
+                INSERT INTO cuentas.cuenta (rol, nombre, correo, foto_url)
                 VALUES (?, 'Persona de Prueba', ?, '/fotos/prueba.png')
                 RETURNING id
                 """, Long.class, rol, correo);
@@ -311,19 +311,19 @@ class RestriccionesTest {
 
     private long crearEstudiante(String correo) {
         long cuentaId = crearCuenta("ESTUDIANTE", correo);
-        jdbcTemplate.update("INSERT INTO estudiante (cuenta_id) VALUES (?)", cuentaId);
+        jdbcTemplate.update("INSERT INTO cuentas.estudiante (cuenta_id) VALUES (?)", cuentaId);
         return cuentaId;
     }
 
     private long crearNegocio(String correo) {
         long cuentaId = crearCuenta("EMPLEADOR", correo);
-        jdbcTemplate.update("INSERT INTO negocio (cuenta_id) VALUES (?)", cuentaId);
+        jdbcTemplate.update("INSERT INTO cuentas.negocio (cuenta_id) VALUES (?)", cuentaId);
         return cuentaId;
     }
 
     private long crearOferta(long negocioId) {
         return jdbcTemplate.queryForObject("""
-                INSERT INTO oferta (
+                INSERT INTO ofertas.oferta (
                     negocio_id, titulo, descripcion, categoria, tipo_turno, dia,
                     desde, hasta, pago_por_dia, forma_de_pago
                 )

@@ -50,7 +50,7 @@ class PostulacionControladorTest extends PruebaConDatos {
                 .andExpect(jsonPath("$.afinidad.total").value(81))
                 .andExpect(jsonPath("$.oferta.nombreNegocio").value("Cafetería Central"));
 
-        jdbcTemplate.update("DELETE FROM estudiante_habilidad WHERE estudiante_id = ?", dani);
+        jdbcTemplate.update("DELETE FROM cuentas.estudiante_habilidad WHERE estudiante_id = ?", dani);
         verEnviadas("").andExpect(jsonPath("$[0].afinidad.total").value(81));
     }
 
@@ -73,7 +73,7 @@ class PostulacionControladorTest extends PruebaConDatos {
 
     @Test
     void noSePuedePostularAUnaCerradaNiAUnaQueNoExiste() throws Exception {
-        jdbcTemplate.update("UPDATE oferta SET estado = 'CERRADA' WHERE id = ?", oferta);
+        jdbcTemplate.update("UPDATE ofertas.oferta SET estado = 'CERRADA' WHERE id = ?", oferta);
 
         esperarConflicto(postular(sesionDeDani, oferta), "OFERTA_CERRADA");
         postular(sesionDeDani, 999999999)
@@ -238,6 +238,6 @@ class PostulacionControladorTest extends PruebaConDatos {
     }
 
     private String estadoDeLaOferta() {
-        return jdbcTemplate.queryForObject("SELECT estado FROM oferta WHERE id = ?", String.class, oferta);
+        return jdbcTemplate.queryForObject("SELECT estado FROM ofertas.oferta WHERE id = ?", String.class, oferta);
     }
 }

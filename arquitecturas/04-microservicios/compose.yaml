@@ -1,7 +1,5 @@
 name: camello-microservicios
 
-# Falta Ofertas (CAM-55). Mientras no esté, el gateway responde 503 en sus rutas y lo demás sigue.
-
 x-base-de-datos: &base-de-datos
   image: postgres:17-alpine
   healthcheck:
@@ -25,6 +23,15 @@ services:
       POSTGRES_PASSWORD: ${BD_CLAVE:-camello}
     volumes:
       - datos-cuentas:/var/lib/postgresql/data
+
+  bd-ofertas:
+    <<: *base-de-datos
+    environment:
+      POSTGRES_DB: ${BD_OFERTAS:-ofertas}
+      POSTGRES_USER: ${BD_USUARIO:-camello}
+      POSTGRES_PASSWORD: ${BD_CLAVE:-camello}
+    volumes:
+      - datos-ofertas:/var/lib/postgresql/data
 
   bd-emparejamiento:
     <<: *base-de-datos
@@ -67,6 +74,7 @@ services:
   cuentas:
     build: cuentas
     environment:
+      <<: *rabbit
       PUERTO: 8085
       BD_HOST: bd-cuentas
       BD_PUERTO: 5432
@@ -83,6 +91,8 @@ services:
     depends_on:
       bd-cuentas:
         condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
       correo:
         condition: service_started
     healthcheck: &salud
@@ -90,6 +100,28 @@ services:
       interval: 5s
       timeout: 3s
       retries: 30
+
+  ofertas:
+    build: ofertas
+    environment:
+      <<: *rabbit
+      PUERTO: 8086
+      BD_HOST: bd-ofertas
+      BD_PUERTO: 5432
+      BD_NOMBRE: ${BD_OFERTAS:-ofertas}
+      BD_USUARIO: ${BD_USUARIO:-camello}
+      BD_CLAVE: ${BD_CLAVE:-camello}
+      CUENTAS_SECRETO: ${CUENTAS_SECRETO:-cambia-este-secreto-de-al-menos-32-caracteres}
+      OFERTAS_DIRECTORIO_FOTOS: /app/fotos
+      CUENTAS_URL: http://cuentas:8085
+    volumes:
+      - datos-fotos-ofertas:/app/fotos
+    depends_on:
+      bd-ofertas:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck: *salud
 
   emparejamiento:
     build: emparejamiento
@@ -159,7 +191,9 @@ services:
 
 volumes:
   datos-cuentas:
+  datos-ofertas:
   datos-emparejamiento:
   datos-postulaciones:
   datos-fotos:
+  datos-fotos-ofertas:
   datos-correo:

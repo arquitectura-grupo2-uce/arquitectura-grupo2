@@ -12,7 +12,7 @@ import ec.edu.uce.camello.cuentas.dominio.ReglasDeSesion;
 
 /** Acceso a la tabla sesion. */
 @Repository
-public class SesionRepositorio {
+class SesionRepositorio {
 
     private final JdbcTemplate jdbcTemplate;
 
@@ -23,7 +23,7 @@ public class SesionRepositorio {
     /** Reserva el id antes de insertar para poder firmar el token de renovación con su sesión. */
     public long reservarId() {
         Long id = jdbcTemplate.queryForObject(
-                "SELECT nextval(pg_get_serial_sequence('sesion', 'id'))", Long.class);
+                "SELECT nextval(pg_get_serial_sequence('cuentas.sesion', 'id'))", Long.class);
         if (id == null) {
             throw new IllegalStateException("No se pudo reservar el id de la sesión.");
         }
@@ -33,7 +33,7 @@ public class SesionRepositorio {
     public void crear(
             long id, long cuentaId, String tokenRenovacionHash, Instant creadaEn, Instant venceEn) {
         jdbcTemplate.update("""
-                INSERT INTO sesion (id, cuenta_id, token_renovacion_hash, creada_en, vence_en)
+                INSERT INTO cuentas.sesion (id, cuenta_id, token_renovacion_hash, creada_en, vence_en)
                 VALUES (?, ?, ?, ?, ?)
                 """, id, cuentaId, tokenRenovacionHash, enBase(creadaEn), enBase(venceEn));
     }
@@ -48,7 +48,7 @@ public class SesionRepositorio {
 
     public void registrarRenovacion(long sesionId, String tokenRenovacionHash, Instant venceEn) {
         jdbcTemplate.update("""
-                UPDATE sesion
+                UPDATE cuentas.sesion
                 SET token_renovacion_hash = ?, vence_en = ?
                 WHERE id = ? AND cerrada_en IS NULL
                 """, tokenRenovacionHash, enBase(venceEn), sesionId);
@@ -56,7 +56,7 @@ public class SesionRepositorio {
 
     public void cerrar(long sesionId, Instant ahora) {
         jdbcTemplate.update("""
-                UPDATE sesion
+                UPDATE cuentas.sesion
                 SET cerrada_en = ?
                 WHERE id = ? AND cerrada_en IS NULL
                 """, enBase(ahora), sesionId);
@@ -65,7 +65,7 @@ public class SesionRepositorio {
     /** Anula el token de renovación sin cerrar el token de acceso, que vence por su cuenta. */
     public void revocarRenovacion(long sesionId, String marcador) {
         jdbcTemplate.update("""
-                UPDATE sesion
+                UPDATE cuentas.sesion
                 SET token_renovacion_hash = ?
                 WHERE id = ? AND cerrada_en IS NULL
                 """, marcador, sesionId);
@@ -74,7 +74,7 @@ public class SesionRepositorio {
     private Optional<ReglasDeSesion.SesionGuardada> buscar(long sesionId, boolean bloquear) {
         String consulta = """
                 SELECT id, cuenta_id, token_renovacion_hash, creada_en, vence_en, cerrada_en
-                FROM sesion
+                FROM cuentas.sesion
                 WHERE id = ?
                 """ + (bloquear ? " FOR UPDATE" : "");
         return jdbcTemplate.query(consulta, (fila, numero) -> new ReglasDeSesion.SesionGuardada(

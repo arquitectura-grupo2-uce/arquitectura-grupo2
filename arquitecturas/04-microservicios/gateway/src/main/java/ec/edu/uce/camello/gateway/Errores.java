@@ -19,9 +19,14 @@ final class Errores {
         return responder(crear(HttpStatus.NOT_FOUND, "NO_EXISTE", "No existe", "No encontramos lo que buscas."));
     }
 
+    static ResponseEntity<ProblemDetail> direccionInvalida() {
+        return responder(crear(HttpStatus.BAD_REQUEST,
+                "DATOS_INVALIDOS", "Datos inválidos", "No pudimos leer los datos enviados."));
+    }
+
     static ResponseEntity<ProblemDetail> servicioNoDisponible() {
         return responder(crear(HttpStatus.SERVICE_UNAVAILABLE,
-                "SERVICIO_NO_DISPONIBLE", "Servicio no disponible", "Intenta de nuevo más tarde"));
+                "SERVICIO_NO_DISPONIBLE", "Servicio no disponible", "Intenta de nuevo más tarde."));
     }
 
     static ResponseEntity<ProblemDetail> demasiadoGrande() {

@@ -13,7 +13,7 @@ import ec.edu.uce.camello.cuentas.dominio.ReglasDePerfilEstudiante;
 
 /** Acceso a las tablas del perfil del estudiante: estudiante, clase, estudiante_habilidad y eleccion. */
 @Repository
-public class EstudianteRepositorio {
+class EstudianteRepositorio {
 
     private final JdbcTemplate jdbcTemplate;
 
@@ -34,7 +34,7 @@ public class EstudianteRepositorio {
     public Optional<PerfilGuardado> buscarPerfil(long estudianteId) {
         List<DatosBase> bases = jdbcTemplate.query("""
                 SELECT carrera, semestre, fecha_nacimiento, sector
-                FROM estudiante
+                FROM cuentas.estudiante
                 WHERE cuenta_id = ? AND carrera IS NOT NULL
                 """, (fila, numero) -> new DatosBase(
                 fila.getString("carrera"),
@@ -58,26 +58,26 @@ public class EstudianteRepositorio {
     /** Reemplaza el perfil completo; el servicio lo llama dentro de una transacción. */
     public void guardarPerfil(long estudianteId, ReglasDePerfilEstudiante.PerfilValidado perfil) {
         jdbcTemplate.update("""
-                UPDATE estudiante
+                UPDATE cuentas.estudiante
                 SET carrera = ?, semestre = ?, fecha_nacimiento = ?, sector = ?
                 WHERE cuenta_id = ?
                 """, perfil.carrera(), perfil.semestre(), perfil.fechaNacimiento(),
                 perfil.sector(), estudianteId);
 
-        jdbcTemplate.update("DELETE FROM clase WHERE estudiante_id = ?", estudianteId);
-        jdbcTemplate.update("DELETE FROM estudiante_habilidad WHERE estudiante_id = ?", estudianteId);
-        jdbcTemplate.update("DELETE FROM eleccion WHERE estudiante_id = ?", estudianteId);
+        jdbcTemplate.update("DELETE FROM cuentas.clase WHERE estudiante_id = ?", estudianteId);
+        jdbcTemplate.update("DELETE FROM cuentas.estudiante_habilidad WHERE estudiante_id = ?", estudianteId);
+        jdbcTemplate.update("DELETE FROM cuentas.eleccion WHERE estudiante_id = ?", estudianteId);
 
         List<String> habilidades = perfil.habilidades();
         for (int i = 0; i < habilidades.size(); i++) {
             jdbcTemplate.update("""
-                    INSERT INTO estudiante_habilidad (estudiante_id, habilidad, orden)
+                    INSERT INTO cuentas.estudiante_habilidad (estudiante_id, habilidad, orden)
                     VALUES (?, ?, ?)
                     """, estudianteId, habilidades.get(i), i + 1);
         }
         for (ClaseDelEstudiante clase : perfil.clases()) {
             jdbcTemplate.update("""
-                    INSERT INTO clase (estudiante_id, dia, desde, hasta, materia)
+                    INSERT INTO cuentas.clase (estudiante_id, dia, desde, hasta, materia)
                     VALUES (?, ?, ?, ?, ?)
                     """, estudianteId, clase.dia(), Time.valueOf(clase.desde()),
                     Time.valueOf(clase.hasta()), clase.materia());
@@ -85,7 +85,7 @@ public class EstudianteRepositorio {
         List<String> elecciones = perfil.elecciones();
         for (int i = 0; i < elecciones.size(); i++) {
             jdbcTemplate.update("""
-                    INSERT INTO eleccion (estudiante_id, ronda, gusto)
+                    INSERT INTO cuentas.eleccion (estudiante_id, ronda, gusto)
                     VALUES (?, ?, ?)
                     """, estudianteId, i + 1, elecciones.get(i));
         }
@@ -94,7 +94,7 @@ public class EstudianteRepositorio {
     private List<String> habilidadesDe(long estudianteId) {
         return jdbcTemplate.queryForList("""
                 SELECT habilidad
-                FROM estudiante_habilidad
+                FROM cuentas.estudiante_habilidad
                 WHERE estudiante_id = ?
                 ORDER BY orden
                 """, String.class, estudianteId);
@@ -103,7 +103,7 @@ public class EstudianteRepositorio {
     private List<ClaseDelEstudiante> clasesDe(long estudianteId) {
         return jdbcTemplate.query("""
                 SELECT dia, desde, hasta, materia
-                FROM clase
+                FROM cuentas.clase
                 WHERE estudiante_id = ?
                 ORDER BY id
                 """, (fila, numero) -> new ClaseDelEstudiante(
@@ -116,7 +116,7 @@ public class EstudianteRepositorio {
     private List<String> eleccionesDe(long estudianteId) {
         return jdbcTemplate.queryForList("""
                 SELECT gusto
-                FROM eleccion
+                FROM cuentas.eleccion
                 WHERE estudiante_id = ?
                 ORDER BY ronda
                 """, String.class, estudianteId);

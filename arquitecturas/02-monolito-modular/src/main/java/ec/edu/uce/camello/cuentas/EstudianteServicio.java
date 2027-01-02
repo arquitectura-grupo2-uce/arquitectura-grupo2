@@ -20,7 +20,7 @@ import ec.edu.uce.camello.errores.ErrorDeNegocio;
 
 /** Lee y guarda el perfil del estudiante; el sector solo sale en /estudiantes/yo. */
 @Service
-public class EstudianteServicio {
+class EstudianteServicio {
 
     private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("HH:mm");
 

@@ -40,7 +40,9 @@ class MigracionesTest {
         List<String> tablas = jdbcTemplate.queryForList("""
                 SELECT table_name
                 FROM information_schema.tables
-                WHERE table_schema IN (current_schema(), 'postulaciones', 'emparejamiento') AND table_type = 'BASE TABLE'
+                WHERE table_schema IN (
+                    current_schema(), 'cuentas', 'ofertas', 'postulaciones', 'emparejamiento'
+                ) AND table_type = 'BASE TABLE'
                 """, String.class);
 
         assertThat(tablas).contains(
@@ -65,6 +67,18 @@ class MigracionesTest {
                 """, String.class);
         assertThat(tablasEmparejamiento).containsExactlyInAnyOrder(
                 "oferta_guardada", "bloque_ocupado", "experiencia");
+    }
+
+    @Test
+    void cuentasYOfertasTienenSusTablasEnSuPropioEsquema() {
+        assertThat(tablasDe("cuentas")).containsExactlyInAnyOrder(
+                "cuenta", "estudiante", "estudiante_habilidad", "clase", "eleccion",
+                "negocio", "negocio_rasgo", "codigo_ingreso", "sesion");
+        assertThat(tablasDe("ofertas")).containsExactlyInAnyOrder(
+                "oferta", "oferta_habilidad", "oferta_tarea");
+        assertThat(tablasDe("modular")).containsExactlyInAnyOrder(
+                "gusto", "categoria", "tipo_negocio", "barrio", "carrera", "habilidad",
+                "carrera_habilidad", "flyway_schema_history");
     }
 
     @Test
@@ -144,6 +158,14 @@ class MigracionesTest {
                 WHERE h.nombre IS NULL
                 """, Integer.class);
         assertThat(habilidadesHuerfanas).isZero();
+    }
+
+    private List<String> tablasDe(String esquema) {
+        return jdbcTemplate.queryForList("""
+                SELECT table_name
+                FROM information_schema.tables
+                WHERE table_schema = ? AND table_type = 'BASE TABLE'
+                """, String.class, esquema);
     }
 
     private int contar(String tabla) {

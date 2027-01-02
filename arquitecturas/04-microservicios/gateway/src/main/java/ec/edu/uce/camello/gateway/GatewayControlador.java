@@ -1,6 +1,8 @@
 package ec.edu.uce.camello.gateway;
 
 import java.io.IOException;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.http.HttpResponse;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -45,6 +47,9 @@ public class GatewayControlador {
         if (servicio.isEmpty()) {
             return Errores.noExiste();
         }
+        if (!sePuedeLeer(conConsulta(peticion))) {
+            return Errores.direccionInvalida();
+        }
         byte[] cuerpo = peticion.getInputStream().readNBytes(MAXIMO_DEL_CUERPO + 1);
         if (cuerpo.length > MAXIMO_DEL_CUERPO) {
             return Errores.demasiadoGrande();
@@ -53,6 +58,16 @@ public class GatewayControlador {
                         servicio.get(), peticion.getMethod(), conConsulta(peticion), cabecerasDe(peticion), cuerpo)
                 .<ResponseEntity<?>>map(GatewayControlador::copiar)
                 .orElseGet(Errores::servicioNoDisponible);
+    }
+
+    /** Tomcat deja pasar direcciones mal escritas, como un % suelto, que no se pueden reenviar. */
+    private static boolean sePuedeLeer(String direccion) {
+        try {
+            new URI(direccion);
+            return true;
+        } catch (URISyntaxException error) {
+            return false;
+        }
     }
 
     private static String conConsulta(HttpServletRequest peticion) {

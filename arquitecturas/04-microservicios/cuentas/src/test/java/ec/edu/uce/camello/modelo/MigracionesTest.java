@@ -49,8 +49,9 @@ class MigracionesTest {
 
         assertThat(tablas).contains(
                 "cuenta", "estudiante", "clase", "estudiante_habilidad", "eleccion", "negocio",
-                "negocio_rasgo", "codigo_ingreso", "sesion", "nota_conocida", "gusto", "categoria",
-                "tipo_negocio", "barrio", "carrera", "habilidad", "carrera_habilidad");
+                "negocio_rasgo", "codigo_ingreso", "sesion", "nota_conocida", "evento_saliente",
+                "gusto", "categoria", "tipo_negocio", "barrio", "carrera", "habilidad",
+                "carrera_habilidad");
         assertThat(tablas).doesNotContain(
                 "oferta", "postulacion", "trabajo", "calificacion", "oferta_guardada", "bloque_ocupado");
     }

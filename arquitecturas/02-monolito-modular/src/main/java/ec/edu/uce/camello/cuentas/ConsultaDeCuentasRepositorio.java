@@ -12,7 +12,7 @@ import org.springframework.stereotype.Repository;
 import ec.edu.uce.camello.cuentas.dominio.Rol;
 
 @Repository
-public class ConsultaDeCuentasRepositorio {
+class ConsultaDeCuentasRepositorio {
 
     private final JdbcTemplate jdbcTemplate;
 
@@ -23,7 +23,7 @@ public class ConsultaDeCuentasRepositorio {
     public Optional<PerfilDelEstudiante> buscarPerfil(long estudianteId) {
         return jdbcTemplate.query("""
                 SELECT carrera, sector
-                FROM estudiante
+                FROM cuentas.estudiante
                 WHERE cuenta_id = ? AND carrera IS NOT NULL
                 """, (fila, numero) -> new PerfilDelEstudiante(
                 fila.getString("carrera"),
@@ -36,8 +36,8 @@ public class ConsultaDeCuentasRepositorio {
     public Optional<DatosDelPostulante> buscarPostulante(long estudianteId) {
         return jdbcTemplate.query("""
                 SELECT c.id, c.nombre, c.foto_url, e.carrera, e.semestre
-                FROM cuenta c
-                JOIN estudiante e ON e.cuenta_id = c.id
+                FROM cuentas.cuenta c
+                JOIN cuentas.estudiante e ON e.cuenta_id = c.id
                 WHERE c.id = ? AND e.carrera IS NOT NULL
                 """, (fila, numero) -> new DatosDelPostulante(
                 fila.getLong("id"),
@@ -52,7 +52,7 @@ public class ConsultaDeCuentasRepositorio {
     public Optional<DatosDelLocal> buscarLocal(long negocioId) {
         return jdbcTemplate.query("""
                 SELECT nombre, barrio
-                FROM negocio
+                FROM cuentas.negocio
                 WHERE cuenta_id = ? AND nombre IS NOT NULL
                 """, (fila, numero) -> new DatosDelLocal(
                 fila.getString("nombre"),
@@ -63,7 +63,7 @@ public class ConsultaDeCuentasRepositorio {
         Map<Long, DatosDelLocal> locales = new HashMap<>();
         jdbcTemplate.query("""
                 SELECT cuenta_id, nombre, barrio
-                FROM negocio
+                FROM cuentas.negocio
                 WHERE nombre IS NOT NULL
                 """, fila -> {
             locales.put(fila.getLong("cuenta_id"), new DatosDelLocal(
@@ -76,20 +76,20 @@ public class ConsultaDeCuentasRepositorio {
     public Optional<String> buscarDireccion(long negocioId) {
         return jdbcTemplate.queryForList("""
                 SELECT direccion
-                FROM negocio
+                FROM cuentas.negocio
                 WHERE cuenta_id = ? AND direccion IS NOT NULL
                 """, String.class, negocioId).stream().findFirst();
     }
 
     public Optional<Rol> buscarRol(long cuentaId) {
-        return jdbcTemplate.queryForList("SELECT rol FROM cuenta WHERE id = ?", String.class, cuentaId)
+        return jdbcTemplate.queryForList("SELECT rol FROM cuentas.cuenta WHERE id = ?", String.class, cuentaId)
                 .stream().findFirst().map(Rol::valueOf);
     }
 
     private List<String> habilidadesDe(long estudianteId) {
         return jdbcTemplate.queryForList("""
                 SELECT habilidad
-                FROM estudiante_habilidad
+                FROM cuentas.estudiante_habilidad
                 WHERE estudiante_id = ?
                 ORDER BY orden
                 """, String.class, estudianteId);
@@ -98,7 +98,7 @@ public class ConsultaDeCuentasRepositorio {
     private List<ClaseDelEstudiante> clasesDe(long estudianteId) {
         return jdbcTemplate.query("""
                 SELECT dia, desde, hasta, materia
-                FROM clase
+                FROM cuentas.clase
                 WHERE estudiante_id = ?
                 """, (fila, numero) -> new ClaseDelEstudiante(
                 fila.getString("dia"),
@@ -111,7 +111,7 @@ public class ConsultaDeCuentasRepositorio {
         Map<String, Integer> veces = new HashMap<>();
         jdbcTemplate.query("""
                 SELECT gusto, count(*) AS veces
-                FROM eleccion
+                FROM cuentas.eleccion
                 WHERE estudiante_id = ?
                 GROUP BY gusto
                 """, fila -> {

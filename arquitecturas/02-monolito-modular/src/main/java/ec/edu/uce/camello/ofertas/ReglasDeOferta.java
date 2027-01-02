@@ -24,7 +24,7 @@ import ec.edu.uce.camello.errores.ErrorDeDatosInvalidos;
 import ec.edu.uce.camello.errores.TextoInvalido;
 
 /** Reglas de una oferta y de su foto. Sin Spring ni base de datos. */
-public final class ReglasDeOferta {
+final class ReglasDeOferta {
 
     public static final int LONGITUD_MINIMA_TITULO = 5;
     public static final int LONGITUD_MAXIMA_TITULO = 80;

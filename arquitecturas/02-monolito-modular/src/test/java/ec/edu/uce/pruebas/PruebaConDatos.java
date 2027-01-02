@@ -42,12 +42,12 @@ public abstract class PruebaConDatos {
 
     protected long crearCuenta(Rol rol, String nombre) {
         long cuentaId = jdbcTemplate.queryForObject("""
-                INSERT INTO cuenta (rol, nombre, correo, correo_verificado, foto_url)
+                INSERT INTO cuentas.cuenta (rol, nombre, correo, correo_verificado, foto_url)
                 VALUES (?, ?, ?, true, '/fotos/prueba.png')
                 RETURNING id
                 """, Long.class, rol.name(), nombre, UUID.randomUUID() + "@uce.edu.ec");
         String tabla = rol == Rol.ESTUDIANTE ? "estudiante" : "negocio";
-        jdbcTemplate.update("INSERT INTO " + tabla + " (cuenta_id) VALUES (?)", cuentaId);
+        jdbcTemplate.update("INSERT INTO cuentas." + tabla + " (cuenta_id) VALUES (?)", cuentaId);
         return cuentaId;
     }
 
@@ -64,30 +64,30 @@ public abstract class PruebaConDatos {
 
     protected void completarPerfil(long estudianteId, List<String> habilidades) {
         jdbcTemplate.update("""
-                UPDATE estudiante
+                UPDATE cuentas.estudiante
                 SET carrera = 'Sistemas de Información', semestre = 7, fecha_nacimiento = '2004-05-10'
                 WHERE cuenta_id = ?
                 """, estudianteId);
         for (int i = 0; i < habilidades.size(); i++) {
             jdbcTemplate.update("""
-                    INSERT INTO estudiante_habilidad (estudiante_id, habilidad, orden) VALUES (?, ?, ?)
+                    INSERT INTO cuentas.estudiante_habilidad (estudiante_id, habilidad, orden) VALUES (?, ?, ?)
                     """, estudianteId, habilidades.get(i), i + 1);
         }
         List<String> elecciones = List.of("ARREGLAR", "ARREGLAR", "ARREGLAR", "CREAR", "ORGANIZAR", "ATENDER");
         for (int i = 0; i < elecciones.size(); i++) {
             jdbcTemplate.update("""
-                    INSERT INTO eleccion (estudiante_id, ronda, gusto) VALUES (?, ?, ?)
+                    INSERT INTO cuentas.eleccion (estudiante_id, ronda, gusto) VALUES (?, ?, ?)
                     """, estudianteId, i + 1, elecciones.get(i));
         }
     }
 
     protected void ponerSector(long estudianteId, String sector) {
-        jdbcTemplate.update("UPDATE estudiante SET sector = ? WHERE cuenta_id = ?", sector, estudianteId);
+        jdbcTemplate.update("UPDATE cuentas.estudiante SET sector = ? WHERE cuenta_id = ?", sector, estudianteId);
     }
 
     protected void agregarClase(long estudianteId, String dia, String desde, String hasta, String materia) {
         jdbcTemplate.update("""
-                INSERT INTO clase (estudiante_id, dia, desde, hasta, materia)
+                INSERT INTO cuentas.clase (estudiante_id, dia, desde, hasta, materia)
                 VALUES (?, ?, ?::time, ?::time, ?)
                 """, estudianteId, dia, desde, hasta, materia);
     }
@@ -95,7 +95,7 @@ public abstract class PruebaConDatos {
     protected long crearNegocio(String nombre, String barrio) {
         long negocio = crearCuenta(Rol.EMPLEADOR, "Raúl Mena");
         jdbcTemplate.update("""
-                UPDATE negocio
+                UPDATE cuentas.negocio
                 SET nombre = ?, tipo = 'Librería', barrio = ?, direccion = 'Calle de Prueba N12-34'
                 WHERE cuenta_id = ?
                 """, nombre, barrio, negocio);
@@ -118,7 +118,7 @@ public abstract class PruebaConDatos {
             long negocioId, String titulo, String categoria, String tipo, String dia, String fecha,
             String desde, String hasta, String... habilidades) {
         long oferta = jdbcTemplate.queryForObject("""
-                INSERT INTO oferta (
+                INSERT INTO ofertas.oferta (
                     negocio_id, titulo, descripcion, categoria, tipo_turno, dia, fecha,
                     desde, hasta, pago_por_dia, forma_de_pago
                 )
@@ -127,7 +127,7 @@ public abstract class PruebaConDatos {
                 """, Long.class, negocioId, titulo, categoria, tipo, dia, fecha, desde, hasta);
         for (int i = 0; i < habilidades.length; i++) {
             jdbcTemplate.update("""
-                    INSERT INTO oferta_habilidad (oferta_id, habilidad, orden) VALUES (?, ?, ?)
+                    INSERT INTO ofertas.oferta_habilidad (oferta_id, habilidad, orden) VALUES (?, ?, ?)
                     """, oferta, habilidades[i], i + 1);
         }
         return oferta;
@@ -137,7 +137,7 @@ public abstract class PruebaConDatos {
     protected String sesionDe(long cuentaId, Rol rol) {
         Instant ahora = Instant.now();
         long sesionId = jdbcTemplate.queryForObject("""
-                INSERT INTO sesion (cuenta_id, token_renovacion_hash, creada_en, vence_en)
+                INSERT INTO cuentas.sesion (cuenta_id, token_renovacion_hash, creada_en, vence_en)
                 VALUES (?, ?, ?, ?)
                 RETURNING id
                 """, Long.class, cuentaId, UUID.randomUUID().toString(),

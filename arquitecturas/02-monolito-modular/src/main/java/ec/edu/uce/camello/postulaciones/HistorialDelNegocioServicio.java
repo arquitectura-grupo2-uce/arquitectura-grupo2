@@ -4,7 +4,7 @@ import org.springframework.stereotype.Service;
 
 import ec.edu.uce.camello.cuentas.HistorialDelNegocio;
 import ec.edu.uce.camello.cuentas.NotaDelNegocio;
-import ec.edu.uce.camello.ofertas.OfertaServicio;
+import ec.edu.uce.camello.ofertas.OfertasApi;
 
 /**
  * Implementa el puerto que Cuentas usa para la nota visible y los estudiantes que trabajaron
@@ -14,9 +14,9 @@ import ec.edu.uce.camello.ofertas.OfertaServicio;
 class HistorialDelNegocioServicio implements HistorialDelNegocio {
 
     private final NotaRepositorio notas;
-    private final OfertaServicio ofertas;
+    private final OfertasApi ofertas;
 
-    public HistorialDelNegocioServicio(NotaRepositorio notas, OfertaServicio ofertas) {
+    public HistorialDelNegocioServicio(NotaRepositorio notas, OfertasApi ofertas) {
         this.notas = notas;
         this.ofertas = ofertas;
     }

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
+import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -102,6 +103,20 @@ class GatewayTest {
 
         assertThat(cuerpoRecibido).isEqualTo(formulario);
         assertThat(cabecerasRecibidas.getFirst("Content-Type")).isEqualTo("multipart/form-data; boundary=x");
+    }
+
+    @Test
+    void unaDireccionMalEscritaDa400YNoLlegaAlServicio() throws Exception {
+        // HttpClient no deja enviar un % suelto, así que se escribe la petición a mano.
+        try (Socket conexion = new Socket("localhost", puerto)) {
+            conexion.getOutputStream().write(
+                    "GET /v1/catalogos?texto=%zz HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"
+                            .getBytes(StandardCharsets.US_ASCII));
+            String respuesta = new String(conexion.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+
+            assertThat(respuesta).startsWith("HTTP/1.1 400").contains("DATOS_INVALIDOS");
+            assertThat(recibido).isNull();
+        }
     }
 
     @Test

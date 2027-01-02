@@ -17,6 +17,7 @@ import ec.edu.uce.camello.cuentas.dominio.ReglasDePerfilEstudiante;
 import ec.edu.uce.camello.cuentas.dominio.Rol;
 import ec.edu.uce.camello.errores.CodigoDeError;
 import ec.edu.uce.camello.errores.ErrorDeNegocio;
+import ec.edu.uce.camello.eventos.EventosDeCuentas;
 
 /** Lee y guarda el perfil del estudiante; el sector solo sale en /estudiantes/yo. */
 @Service
@@ -28,6 +29,7 @@ public class EstudianteServicio {
     private final EstudianteRepositorio estudiantes;
     private final CatalogoServicio catalogos;
     private final NotasDeEstudiantes notas;
+    private final EventosDeCuentas eventos;
     private final Clock reloj;
 
     public EstudianteServicio(
@@ -35,11 +37,13 @@ public class EstudianteServicio {
             EstudianteRepositorio estudiantes,
             CatalogoServicio catalogos,
             NotasDeEstudiantes notas,
+            EventosDeCuentas eventos,
             Clock reloj) {
         this.cuentas = cuentas;
         this.estudiantes = estudiantes;
         this.catalogos = catalogos;
         this.notas = notas;
+        this.eventos = eventos;
         this.reloj = reloj;
     }
 
@@ -58,6 +62,7 @@ public class EstudianteServicio {
                 aparicionesDeGustos(listas),
                 LocalDate.now(reloj));
         estudiantes.guardarPerfil(cuentaId, perfil);
+        eventos.encolarPerfilActualizado(cuentaId, Rol.ESTUDIANTE);
         return armarPerfil(cuenta);
     }
 

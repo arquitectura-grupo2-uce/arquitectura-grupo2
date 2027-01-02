@@ -47,7 +47,7 @@ Las fotos no están en el contrato, pero también pasan por aquí: `/fotos/ofert
 | Caso | Respuesta |
 | --- | --- |
 | El servicio contesta, con éxito o con error | La misma respuesta, sin cambios. |
-| El servicio está apagado o tarda más de 10 s | `503 SERVICIO_NO_DISPONIBLE`, «Intenta de nuevo más tarde». |
+| El servicio está apagado o tarda más de 10 s | `503 SERVICIO_NO_DISPONIBLE`, «Intenta de nuevo más tarde.» |
 | La ruta no es del contrato o empieza con `/interno` | `404 NO_EXISTE`. Las rutas internas son solo entre servicios. |
 | El cuerpo pesa más de 6 MB | `400 DATOS_INVALIDOS`, sin llamar al servicio. |
 
