@@ -139,8 +139,25 @@ class RestriccionesTest {
                 INSERT INTO negocio_rasgo (negocio_id, tipo, valor)
                 VALUES (?, 'BUSCA_AYUDA', 'Inventario')
                 """, negocioId);
+        long ofertaId = jdbcOfertas.queryForObject("""
+                INSERT INTO oferta (
+                    negocio_id, titulo, descripcion, categoria, tipo_turno, dia, fecha,
+                    desde, hasta, pago_por_dia, forma_de_pago
+                )
+                VALUES (?, 'Soporte tecnico', 'Atender el mostrador de la libreria.',
+                        'SOPORTE_TECNICO', 'SEMANAL', 'LUNES', NULL, '09:00', '11:00', 15, 'EFECTIVO')
+                RETURNING id
+                """, Long.class, negocioId);
+        jdbcOfertas.update("""
+                INSERT INTO oferta_habilidad (oferta_id, habilidad, orden)
+                VALUES (?, 'Inventario', 1)
+                """, ofertaId);
+
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM estudiante_habilidad WHERE estudiante_id = ?", Integer.class, estudianteId))
+                .isEqualTo(1);
+        assertThat(jdbcOfertas.queryForObject(
+                "SELECT count(*) FROM oferta_habilidad WHERE oferta_id = ?", Integer.class, ofertaId))
                 .isEqualTo(1);
     }
 
@@ -164,6 +181,72 @@ class RestriccionesTest {
                 """, negocioId))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_negocio_rasgo_valor");
+    }
+
+    @Test
+    void rechazaOfertaDeUnDiaConDiaDeLaSemanaORangoInvertidoOPagoFueraDeRangoOTituloCorto() {
+        assertThatThrownBy(() -> jdbcOfertas.update("""
+                INSERT INTO oferta (
+                    negocio_id, titulo, descripcion, categoria, tipo_turno, dia, fecha,
+                    desde, hasta, pago_por_dia, forma_de_pago
+                )
+                VALUES (10, 'Soporte tecnico', 'Atender el mostrador de la libreria.',
+                        'SOPORTE_TECNICO', 'UNICO', 'LUNES', NULL, '09:00', '11:00', 15, 'EFECTIVO')
+                """))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_oferta_turno");
+
+        assertThatThrownBy(() -> jdbcOfertas.update("""
+                INSERT INTO oferta (
+                    negocio_id, titulo, descripcion, categoria, tipo_turno, dia, fecha,
+                    desde, hasta, pago_por_dia, forma_de_pago
+                )
+                VALUES (10, 'Soporte tecnico', 'Atender el mostrador de la libreria.',
+                        'SOPORTE_TECNICO', 'SEMANAL', 'LUNES', NULL, '09:00', '11:00', 501, 'EFECTIVO')
+                """))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_oferta_pago");
+
+        assertThatThrownBy(() -> jdbcOfertas.update("""
+                INSERT INTO oferta (
+                    negocio_id, titulo, descripcion, categoria, tipo_turno, dia, fecha,
+                    desde, hasta, pago_por_dia, forma_de_pago
+                )
+                VALUES (10, '   abc  ', 'Atender el mostrador de la libreria.',
+                        'SOPORTE_TECNICO', 'SEMANAL', 'LUNES', NULL, '09:00', '11:00', 15, 'EFECTIVO')
+                """))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_oferta_titulo");
+
+        assertThatThrownBy(() -> jdbcOfertas.update("""
+                INSERT INTO oferta (
+                    negocio_id, titulo, descripcion, categoria, tipo_turno, dia, fecha,
+                    desde, hasta, pago_por_dia, forma_de_pago
+                )
+                VALUES (10, 'Soporte tecnico', 'Atender el mostrador de la libreria.',
+                        'SOPORTE_TECNICO', 'SEMANAL', 'LUNES', NULL, '14:00', '10:00', 15, 'EFECTIVO')
+                """))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_oferta_rango");
+    }
+
+    @Test
+    void rechazaExperienciaNegativaOBloqueInvalidoEnEmparejamiento() {
+        assertThatThrownBy(() -> jdbcEmparejamiento.update("""
+                INSERT INTO experiencia (estudiante_id, categoria, cantidad)
+                VALUES (2, 'DATOS', -1)
+                """))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_experiencia_cantidad");
+
+        assertThatThrownBy(() -> jdbcEmparejamiento.update("""
+                INSERT INTO bloque_ocupado (
+                    estudiante_id, trabajo_id, titulo, tipo_turno, dia, fecha, desde, hasta
+                )
+                VALUES (2, 1, 'Turno malo', 'UNICO', 'LUNES', NULL, '09:00', '11:00')
+                """))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_bloque_ocupado_turno");
     }
 
     @Test
