@@ -1,0 +1,71 @@
+name: camello-hexagonal
+
+services:
+  base-datos:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${BD_NOMBRE:-camello}
+      POSTGRES_USER: ${BD_USUARIO:-camello}
+      POSTGRES_PASSWORD: ${BD_CLAVE:-cambia-esta-clave}
+    ports:
+      - "127.0.0.1:${BD_PUERTO:-5435}:5432"
+    volumes:
+      - datos-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  correo:
+    image: alpine:3.21
+    volumes:
+      - datos-correo:/correo-local
+    command: ["sh", "-c", "mkdir -p /correo-local && touch /correo-local/bandeja.log && tail -F /correo-local/bandeja.log"]
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://base-datos:5432/${BD_NOMBRE:-camello}?currentSchema=hexagonal
+      BD_USUARIO: ${BD_USUARIO:-camello}
+      BD_CLAVE: ${BD_CLAVE:-cambia-esta-clave}
+      BD_NOMBRE: ${BD_NOMBRE:-camello}
+      BD_PUERTO: 5432
+      CUENTAS_SECRETO: ${CUENTAS_SECRETO:-cambia-este-secreto-local-de-32-bytes-o-mas}
+      CUENTAS_DIRECTORIO_FOTOS: /app/fotos
+      CORREO_LOCAL_ARCHIVO: /app/correo-local/bandeja.log
+      ORIGENES_WEB: ${ORIGENES_WEB:-http://localhost:5173,http://127.0.0.1:5173}
+    ports:
+      - "127.0.0.1:8083:8083"
+    volumes:
+      - datos-fotos:/app/fotos
+      - datos-correo:/app/correo-local
+    depends_on:
+      base-datos:
+        condition: service_healthy
+      correo:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8083/v1/salud || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  web:
+    build:
+      context: ../../web
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: http://localhost:8083/v1
+    ports:
+      - "127.0.0.1:5173:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  datos-postgres:
+  datos-fotos:
+  datos-correo:
