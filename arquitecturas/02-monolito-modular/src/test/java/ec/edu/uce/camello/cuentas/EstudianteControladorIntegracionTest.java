@@ -82,7 +82,7 @@ class EstudianteControladorIntegracionTest extends PruebaConDatos {
                 .andExpect(jsonPath("$.codigo").value("SIN_PERMISO"));
 
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM estudiante WHERE cuenta_id = ? AND carrera IS NOT NULL",
+                "SELECT count(*) FROM cuentas.estudiante WHERE cuenta_id = ? AND carrera IS NOT NULL",
                 Integer.class, empleador)).isZero();
         ver(sesionEstudiante).andExpect(status().isOk());
     }
@@ -117,24 +117,24 @@ class EstudianteControladorIntegracionTest extends PruebaConDatos {
 
         assertThat(cuentas.perfilCompleto(estudiante, Rol.ESTUDIANTE)).isTrue();
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT sector FROM estudiante WHERE cuenta_id = ?", String.class, estudiante))
+                "SELECT sector FROM cuentas.estudiante WHERE cuenta_id = ?", String.class, estudiante))
                 .isEqualTo("La Floresta");
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT semestre FROM estudiante WHERE cuenta_id = ?", Integer.class, estudiante))
+                "SELECT semestre FROM cuentas.estudiante WHERE cuenta_id = ?", Integer.class, estudiante))
                 .isEqualTo(7);
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT fecha_nacimiento::text FROM estudiante WHERE cuenta_id = ?",
+                "SELECT fecha_nacimiento::text FROM cuentas.estudiante WHERE cuenta_id = ?",
                 String.class, estudiante)).isEqualTo("2004-05-10");
         assertThat(jdbcTemplate.queryForList("""
-                SELECT habilidad FROM estudiante_habilidad WHERE estudiante_id = ? ORDER BY orden
+                SELECT habilidad FROM cuentas.estudiante_habilidad WHERE estudiante_id = ? ORDER BY orden
                 """, String.class, estudiante))
                 .containsExactly("Computadoras", "Páginas web", "Excel");
         assertThat(jdbcTemplate.queryForList("""
-                SELECT gusto FROM eleccion WHERE estudiante_id = ? ORDER BY ronda
+                SELECT gusto FROM cuentas.eleccion WHERE estudiante_id = ? ORDER BY ronda
                 """, String.class, estudiante))
                 .containsExactly("ARREGLAR", "ENSENAR", "CREAR", "ORGANIZAR", "ATENDER", "ARREGLAR");
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM clase WHERE estudiante_id = ?", Integer.class, estudiante))
+                "SELECT count(*) FROM cuentas.clase WHERE estudiante_id = ?", Integer.class, estudiante))
                 .isEqualTo(2);
 
         ver(sesion)
@@ -162,16 +162,16 @@ class EstudianteControladorIntegracionTest extends PruebaConDatos {
                 .andExpect(jsonPath("$.campos[0].mensaje", containsString("se cruza")));
 
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM estudiante WHERE cuenta_id = ? AND carrera IS NOT NULL",
+                "SELECT count(*) FROM cuentas.estudiante WHERE cuenta_id = ? AND carrera IS NOT NULL",
                 Integer.class, estudiante)).isZero();
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM estudiante_habilidad WHERE estudiante_id = ?",
+                "SELECT count(*) FROM cuentas.estudiante_habilidad WHERE estudiante_id = ?",
                 Integer.class, estudiante)).isZero();
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM clase WHERE estudiante_id = ?", Integer.class, estudiante))
+                "SELECT count(*) FROM cuentas.clase WHERE estudiante_id = ?", Integer.class, estudiante))
                 .isZero();
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM eleccion WHERE estudiante_id = ?", Integer.class, estudiante))
+                "SELECT count(*) FROM cuentas.eleccion WHERE estudiante_id = ?", Integer.class, estudiante))
                 .isZero();
 
         guardar(sesion, perfilValido("La Floresta")).andExpect(status().isOk());
@@ -199,10 +199,10 @@ class EstudianteControladorIntegracionTest extends PruebaConDatos {
                 .andExpect(jsonPath("$.perfil.clases.length()").value(2))
                 .andExpect(jsonPath("$.perfil.clases[0].materia").value("Programación Web"));
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM clase WHERE estudiante_id = ?", Integer.class, estudiante))
+                "SELECT count(*) FROM cuentas.clase WHERE estudiante_id = ?", Integer.class, estudiante))
                 .isEqualTo(2);
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM estudiante_habilidad WHERE estudiante_id = ?",
+                "SELECT count(*) FROM cuentas.estudiante_habilidad WHERE estudiante_id = ?",
                 Integer.class, estudiante)).isEqualTo(3);
     }
 
@@ -222,15 +222,15 @@ class EstudianteControladorIntegracionTest extends PruebaConDatos {
                 .andExpect(jsonPath("$.campos[0].mensaje")
                         .value("El texto contiene un carácter no permitido."));
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM estudiante WHERE cuenta_id = ? AND carrera IS NOT NULL",
+                "SELECT count(*) FROM cuentas.estudiante WHERE cuenta_id = ? AND carrera IS NOT NULL",
                 Integer.class, estudiante)).isZero();
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM estudiante_habilidad WHERE estudiante_id = ?",
+                "SELECT count(*) FROM cuentas.estudiante_habilidad WHERE estudiante_id = ?",
                 Integer.class, estudiante)).isZero();
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM clase WHERE estudiante_id = ?", Integer.class, estudiante)).isZero();
+                "SELECT count(*) FROM cuentas.clase WHERE estudiante_id = ?", Integer.class, estudiante)).isZero();
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM eleccion WHERE estudiante_id = ?", Integer.class, estudiante)).isZero();
+                "SELECT count(*) FROM cuentas.eleccion WHERE estudiante_id = ?", Integer.class, estudiante)).isZero();
 
         guardar(sesion, perfilValido("La Floresta")).andExpect(status().isOk());
 
@@ -251,11 +251,11 @@ class EstudianteControladorIntegracionTest extends PruebaConDatos {
                         contains("Computadoras", "Páginas web", "Excel")))
                 .andExpect(jsonPath("$.perfil.clases[0].materia").value("Programación Web"));
         assertThat(jdbcTemplate.queryForList(
-                "SELECT habilidad FROM estudiante_habilidad WHERE estudiante_id = ? ORDER BY orden",
+                "SELECT habilidad FROM cuentas.estudiante_habilidad WHERE estudiante_id = ? ORDER BY orden",
                 String.class, estudiante))
                 .containsExactly("Computadoras", "Páginas web", "Excel");
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM clase WHERE estudiante_id = ?", Integer.class, estudiante))
+                "SELECT count(*) FROM cuentas.clase WHERE estudiante_id = ?", Integer.class, estudiante))
                 .isEqualTo(2);
     }
 
@@ -273,10 +273,10 @@ class EstudianteControladorIntegracionTest extends PruebaConDatos {
                 .andExpect(jsonPath("$.codigo").value("DATOS_INVALIDOS"))
                 .andExpect(jsonPath("$.campos[0].campo").value("elecciones"));
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM estudiante WHERE cuenta_id = ? AND carrera IS NOT NULL",
+                "SELECT count(*) FROM cuentas.estudiante WHERE cuenta_id = ? AND carrera IS NOT NULL",
                 Integer.class, estudiante)).isZero();
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM eleccion WHERE estudiante_id = ?",
+                "SELECT count(*) FROM cuentas.eleccion WHERE estudiante_id = ?",
                 Integer.class, estudiante)).isZero();
 
         guardar(sesion, perfilValido("La Floresta")).andExpect(status().isOk());
@@ -337,21 +337,21 @@ class EstudianteControladorIntegracionTest extends PruebaConDatos {
                         contains("ENSENAR", "ENSENAR", "ORGANIZAR", "CREAR", "ATENDER", "CREAR")));
 
         assertThat(jdbcTemplate.queryForList("""
-                SELECT habilidad FROM estudiante_habilidad WHERE estudiante_id = ? ORDER BY orden
+                SELECT habilidad FROM cuentas.estudiante_habilidad WHERE estudiante_id = ? ORDER BY orden
                 """, String.class, estudiante))
                 .containsExactly("Dar clases", "Lectura");
         assertThat(jdbcTemplate.queryForList("""
-                SELECT gusto FROM eleccion WHERE estudiante_id = ? ORDER BY ronda
+                SELECT gusto FROM cuentas.eleccion WHERE estudiante_id = ? ORDER BY ronda
                 """, String.class, estudiante))
                 .containsExactly("ENSENAR", "ENSENAR", "ORGANIZAR", "CREAR", "ATENDER", "CREAR");
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM clase WHERE estudiante_id = ?", Integer.class, estudiante))
+                "SELECT count(*) FROM cuentas.clase WHERE estudiante_id = ?", Integer.class, estudiante))
                 .isEqualTo(1);
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT materia FROM clase WHERE estudiante_id = ?", String.class, estudiante))
+                "SELECT materia FROM cuentas.clase WHERE estudiante_id = ?", String.class, estudiante))
                 .isNull();
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT sector FROM estudiante WHERE cuenta_id = ?", String.class, estudiante))
+                "SELECT sector FROM cuentas.estudiante WHERE cuenta_id = ?", String.class, estudiante))
                 .isNull();
 
         ver(sesion)
@@ -380,7 +380,7 @@ class EstudianteControladorIntegracionTest extends PruebaConDatos {
                 "carrera", "semestre", "fechaNacimiento",
                 "habilidades", "clases", "elecciones");
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM estudiante WHERE cuenta_id = ? AND carrera IS NOT NULL",
+                "SELECT count(*) FROM cuentas.estudiante WHERE cuenta_id = ? AND carrera IS NOT NULL",
                 Integer.class, estudiante)).isZero();
 
         mockMvc.perform(put("/estudiantes/yo")

@@ -12,7 +12,7 @@ import ec.edu.uce.camello.errores.ErrorDeNegocio;
 
 /** Registra la cuenta, guarda su foto y envía el primer código al correo. */
 @Service
-public class CuentaServicio {
+class CuentaServicio {
 
     private final CuentaRepositorio cuentas;
     private final AlmacenDeFotos fotos;

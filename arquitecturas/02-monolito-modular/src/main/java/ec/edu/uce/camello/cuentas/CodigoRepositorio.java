@@ -12,7 +12,7 @@ import ec.edu.uce.camello.cuentas.dominio.ReglasDeCodigo;
 
 /** Acceso a la tabla codigo_ingreso. */
 @Repository
-public class CodigoRepositorio {
+class CodigoRepositorio {
 
     private final JdbcTemplate jdbcTemplate;
 
@@ -23,7 +23,7 @@ public class CodigoRepositorio {
     /** Un código nuevo anula los anteriores que todavía no se usaron. */
     public void invalidarVigentes(long cuentaId, Instant ahora) {
         jdbcTemplate.update("""
-                UPDATE codigo_ingreso
+                UPDATE cuentas.codigo_ingreso
                 SET usado_en = ?
                 WHERE cuenta_id = ? AND usado_en IS NULL
                 """, enBase(ahora), cuentaId);
@@ -31,7 +31,7 @@ public class CodigoRepositorio {
 
     public void insertar(long cuentaId, String codigoHash, Instant creadoEn, Instant venceEn) {
         jdbcTemplate.update("""
-                INSERT INTO codigo_ingreso (cuenta_id, codigo_hash, creado_en, vence_en)
+                INSERT INTO cuentas.codigo_ingreso (cuenta_id, codigo_hash, creado_en, vence_en)
                 VALUES (?, ?, ?, ?)
                 """, cuentaId, codigoHash, enBase(creadoEn), enBase(venceEn));
     }
@@ -39,7 +39,7 @@ public class CodigoRepositorio {
     public Optional<ReglasDeCodigo.CodigoGuardado> buscarUltimoParaActualizar(long cuentaId) {
         return jdbcTemplate.query("""
                 SELECT id, cuenta_id, codigo_hash, creado_en, vence_en, intentos_fallidos, usado_en
-                FROM codigo_ingreso
+                FROM cuentas.codigo_ingreso
                 WHERE cuenta_id = ?
                 ORDER BY creado_en DESC, id DESC
                 LIMIT 1
@@ -57,7 +57,7 @@ public class CodigoRepositorio {
 
     public void registrarIntentoFallido(long codigoId) {
         jdbcTemplate.update("""
-                UPDATE codigo_ingreso
+                UPDATE cuentas.codigo_ingreso
                 SET intentos_fallidos = intentos_fallidos + 1
                 WHERE id = ? AND intentos_fallidos < ?
                 """, codigoId, ReglasDeCodigo.MAX_INTENTOS_FALLIDOS);
@@ -65,7 +65,7 @@ public class CodigoRepositorio {
 
     public void marcarUsado(long codigoId, Instant ahora) {
         jdbcTemplate.update("""
-                UPDATE codigo_ingreso
+                UPDATE cuentas.codigo_ingreso
                 SET usado_en = ?
                 WHERE id = ? AND usado_en IS NULL
                 """, enBase(ahora), codigoId);

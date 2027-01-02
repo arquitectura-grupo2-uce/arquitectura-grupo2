@@ -14,15 +14,15 @@ El dominio queda en el centro y no depende de nada externo. Se comunica con el m
 - Los casos de uso viven en `aplicacion` y solo usan puertos de entrada y de salida.
 - Los adaptadores (`adaptador.entrada` y `adaptador.salida`) dependen de `aplicacion` y `dominio`, nunca al revés.
 - Las clases de aplicación no llevan `@Service`; se conectan como `@Bean` desde `configuracion`.
-- Las reglas de dependencia se verificarán con ArchUnit en el CI (CAM-53).
+- Las reglas de dependencia se verifican con ArchUnit en el CI (CAM-53).
 
 ## Estado de avance
 
 - **CAM-50:** base en el puerto `8083` (en CAM-50 usaba un solo esquema `hexagonal` en PostgreSQL). Se convirtieron a hexagonal `emparejamiento` y `postulaciones` con sus modelos en `dominio`, casos de uso y puertos en `aplicacion`, controladores en `adaptador.entrada.web`, repositorios JDBC en `adaptador.salida.persistencia`, adaptadores puente en `adaptador.entrada.heredado` y `adaptador.salida.heredado`, y cableado `@Bean` en `configuracion`.
 - **CAM-62:** persistencia políglota. `cuentas` (con `catalogos`) y `postulaciones` viven en PostgreSQL 17, cada una en su base y con su usuario; `ofertas` y `emparejamiento` viven en MongoDB 8; las sesiones, los códigos de ingreso y la caché de ofertas publicadas viven en Redis 8. La bandeja de salida (`evento_saliente`) y `horario_aceptado` están en la base `postulaciones`. El detalle de la decisión está en el [ADR 0005](../../docs/adr/0005-persistencia-poliglota.md).
+- **CAM-53:** la base, el backend y la web se levantan juntos con Docker Compose; la prueba de arquitectura `DireccionDeDependenciasTest` (ArchUnit) se ejecuta en el CI junto con las [pruebas de aceptación](../../compartido/pruebas-aceptacion/) contra el puerto `8083`.
 - **Pendiente (CAM-51):** migrar `catalogos`, `cuentas` y `ofertas` al enfoque hexagonal y reemplazar los adaptadores heredados.
 - **Pendiente (CAM-52):** adaptadores en memoria para probar los casos de uso sin base de datos y elegir la hexagonal desde la web.
-- **Pendiente (CAM-53):** contenedores del backend y la web, trabajo del CI, prueba de arquitectura con ArchUnit y [pruebas de aceptación](../../compartido/pruebas-aceptacion/) automáticas contra el puerto `8083`.
 
 ## Paquetes
 
@@ -58,7 +58,7 @@ El dominio queda en el centro y no depende de nada externo. Se comunica con el m
   - `ConsultaDeParticipantesHeredada` (puerto `ConsultaDeParticipantes`)
   - `GestionDeOfertasHeredada` (puerto `GestionDeOfertas`)
 - **Adaptadores de `adaptador.entrada.heredado`:** `HistorialDelNegocioAdaptador` y `NotasDeEstudiantesAdaptador` sirven de puente mientras `cuentas` siga en formato monolítico; al migrar `cuentas`, sus casos de uso llaman directo al puerto `ConsultarNotas`.
-- **Dónde se conectan los `@Bean`:** en `ec.edu.uce.camello.configuracion` (donde ya viven `ConfiguracionDeEmparejamiento` y `ConfiguracionDePostulaciones`). Ahí se añaden las clases `@Configuration` para `catalogos`, `cuentas` y `ofertas`; hoy `ConfiguracionDeCuentas` y `ConfiguracionWeb` siguen en `cuentas.seguridad` (por ejemplo, `relojDelSistema` ya alimenta a `ConfiguracionDePostulaciones`).
+- **Dónde se conectan los `@Bean`:** en `ec.edu.uce.camello.configuracion` (ahí ya viven `ConfiguracionDeEmparejamiento` y `ConfiguracionDePostulaciones`). Ahí se añaden las clases `@Configuration` para `catalogos`, `cuentas` y `ofertas`; hoy `ConfiguracionDeCuentas` y `ConfiguracionWeb` siguen en `cuentas.seguridad` (por ejemplo, `relojDelSistema` ya alimenta a `ConfiguracionDePostulaciones`).
 
 ## Bases de datos por módulo
 
@@ -95,42 +95,44 @@ Los datos de ejemplo propios de la hexagonal están en `bases/datos/` y son los 
 
 Las bases `*_pruebas` quedan sin datos de ejemplo: solo tienen la estructura y los catálogos fijos que cargan las migraciones. Redis empieza vacío a propósito: las sesiones y códigos son temporales.
 
-## Cómo levantar las bases en otra computadora
+## Cómo levantar todo con Docker Compose
 
-En otra computadora solo hace falta Docker (no Java, ni `psql`, ni `mongosh` instalados). Las migraciones, la estructura de Mongo y los datos los aplican contenedores de un solo uso del compose.
-
-Desde `arquitecturas/03-hexagonal`:
-
-```powershell
-Copy-Item .env.example .env
-```
-
-En Linux o macOS: `cp .env.example .env`. Después, el comando único:
+Necesitas Docker Desktop encendido. Desde esta carpeta, con un solo comando se levantan las bases, el backend y la web (en un clon nuevo también construye las imágenes):
 
 ```powershell
 docker compose up -d
 ```
 
-- `docker compose up -d` levanta PostgreSQL, MongoDB y Redis, ejecuta los contenedores de un solo uso respetando `depends_on` y `service_completed_successfully`, y espera a que el servicio final `bases-listas` dependa de todos ellos. Termina solo cuando todo está listo y devuelve un código distinto de cero si alguno falla. Los tres motores quedan encendidos.
+- Funciona desde un clon nuevo **sin crear `.env`**: `compose.yaml` trae valores locales por defecto, iguales a los de `.env.example`. Si prefieres cambiar claves, el secreto o los puertos, copia `.env.example` a `.env` y edítalo antes de levantar (en macOS/Linux usa `cp .env.example .env`); en particular cambia `CUENTAS_SECRETO` (mínimo 32 bytes) y las claves si vas a exponer el entorno.
+- `docker compose up -d` levanta PostgreSQL, MongoDB y Redis, ejecuta los contenedores de un solo uso respetando `depends_on` y `service_completed_successfully`, y solo entonces arranca el backend (espera a `bases-listas`) y la web (espera al backend sano). Termina cuando todo está listo y devuelve un código distinto de cero si algún contenedor falla. Los tres motores quedan encendidos.
 - No uses `--wait`: los contenedores de un solo uso terminan en 0 y `--wait` los trata como fallidos (con Docker Compose v5.8.0 devuelve salida 1 aunque todo esté bien). `up -d` ya espera toda la cadena con `depends_on`.
 - Repetir el mismo comando no duplica ni pisa datos: las bases y usuarios se crean si faltan, Flyway valida el historial y los comandos de estructura se pueden aplicar dos veces. Los datos de ejemplo se cargan solo si su base está vacía (`cuenta`, `postulacion`, `oferta` o `estudiante`), de forma atómica en PostgreSQL; si la base ya tiene datos, no se vuelven a insertar.
-- El compose se llama `camello-hexagonal` y no incluye backend ni web (son de CAM-53).
+- El compose se llama `camello-hexagonal`.
 
-Comprobar que quedó listo:
+Servicios levantados:
+
+- **Web (React + Nginx):** <http://localhost:5173>, compilada con `VITE_API_URL=http://localhost:8083/v1` desde `compose.yaml`, así que ya usa la hexagonal.
+- **Backend (Spring Boot):** <http://localhost:8083/v1/salud>
+- **PostgreSQL 17:** `localhost:5438` (bases `cuentas` y `postulaciones`)
+- **MongoDB 8:** `localhost:27018` (bases `ofertas` y `emparejamiento`)
+- **Redis 8:** `localhost:6380` (sesiones, códigos y caché de ofertas)
+- **Correo de prueba:** ver códigos con `docker compose logs -f correo`
+
+La web elige el backend con `VITE_API_URL`. En `web/src/api/arquitecturas.ts`, `hexagonal` corresponde a `http://localhost:8083/v1`. Si la ejecutas fuera de Docker, copia `web/.env.example` a `web/.env`, pon esa dirección y corre `npm run dev` en `web/` (ver [web/README.md](../../web/README.md)).
+
+Para levantar **solo las bases** (sin construir ni arrancar backend ni web), por ejemplo para correr las pruebas desde tu máquina:
 
 ```powershell
-docker compose ps -a
+docker compose up -d bases-listas
 ```
 
-PostgreSQL, MongoDB y Redis deben aparecer `healthy`; los contenedores de un solo uso y `bases-listas` quedan `Exited (0)`.
-
-### Detener y borrar solo este proyecto
-
-Para detener sin borrar datos:
+Para detener todo:
 
 ```powershell
 docker compose down
 ```
+
+### Detener y borrar solo este proyecto
 
 Para borrar las bases, los volúmenes y la red **solo de este proyecto** y recrear desde cero:
 
@@ -139,18 +141,32 @@ docker compose down -v --remove-orphans
 docker compose up -d
 ```
 
-`docker compose down -v` solo elimina los contenedores, la red y los volúmenes del proyecto compose `camello-hexagonal` (`camello-hexagonal_datos-postgres`, `camello-hexagonal_datos-mongo` y `camello-hexagonal_datos-redis`). No toca contenedores ni volúmenes de otros proyectos. Ojo: `-v` borra los datos guardados.
+`docker compose down -v` solo elimina los contenedores, la red y los volúmenes del proyecto compose `camello-hexagonal` (`datos-postgres`, `datos-mongo`, `datos-redis`, `datos-fotos` y `datos-correo` de ese proyecto). No toca contenedores ni volúmenes de otros proyectos. Ojo: `-v` borra los datos guardados.
 
 ## Cómo ejecutar y probar la aplicación
 
-1. Levantar las bases como se explica arriba.
-2. Copiar `.env.example` a `.env` en `arquitecturas/03-hexagonal` si aún no existe. El `.env` tiene las variables `POSTGRES_PUERTO`, `MONGO_PUERTO`, `REDIS_PUERTO`, `POSTGRES_CLAVE_ADMIN`, `MONGO_CLAVE_ADMIN`, `CUENTAS_BD_CLAVE`, `POSTULACIONES_BD_CLAVE`, `OFERTAS_BD_CLAVE`, `EMPAREJAMIENTO_BD_CLAVE`, `REDIS_CLAVE`, `CUENTAS_SECRETO`, `CUENTAS_DIRECTORIO_FOTOS`, `CORREO_LOCAL_ARCHIVO` y `ORIGENES_WEB`. `CUENTAS_SECRETO` es obligatorio (mínimo 32 bytes).
-3. Ejecutar las pruebas desde `arquitecturas/03-hexagonal`: `./mvnw -B test` (en Windows PowerShell: `.\mvnw.cmd -B test`). Las pruebas usan las bases `cuentas_pruebas`, `postulaciones_pruebas`, `ofertas_pruebas`, `emparejamiento_pruebas` y Redis en la base 1, configuradas en `src/test/resources/application-test.yaml`. Nunca usan las bases principales. Como MongoDB y Redis no participan en `@Transactional`, cada prueba limpia sus propios datos.
+### Desarrollo local (sin contenedores para backend y web)
+
+1. Levantar solo las bases desde `arquitecturas/03-hexagonal`: `docker compose up -d bases-listas` (o el comando completo de arriba si además quieres backend y web en Docker).
+2. Copiar `.env.example` a `.env` en `arquitecturas/03-hexagonal` si aún no existe. El `.env` tiene las variables `POSTGRES_PUERTO`, `MONGO_PUERTO`, `REDIS_PUERTO`, `POSTGRES_CLAVE_ADMIN`, `MONGO_CLAVE_ADMIN`, `CUENTAS_BD_CLAVE`, `POSTULACIONES_BD_CLAVE`, `OFERTAS_BD_CLAVE`, `EMPAREJAMIENTO_BD_CLAVE`, `REDIS_CLAVE`, `CUENTAS_SECRETO`, `CUENTAS_DIRECTORIO_FOTOS`, `CORREO_LOCAL_ARCHIVO` y `ORIGENES_WEB`. `CUENTAS_SECRETO` es obligatorio (mínimo 32 bytes): la aplicación no arranca sin él (el contenedor del compose sí trae un valor por defecto).
+3. Ejecutar las pruebas unitarias, de integración y de arquitectura desde `arquitecturas/03-hexagonal`: `./mvnw -B test` (en Windows PowerShell: `.\mvnw.cmd -B test`). Las pruebas usan las bases `cuentas_pruebas`, `postulaciones_pruebas`, `ofertas_pruebas`, `emparejamiento_pruebas` y Redis en la base 1, configuradas en `src/test/resources/application-test.yaml`. Nunca usan las bases principales. Como MongoDB y Redis no participan en `@Transactional`, cada prueba limpia sus propios datos. La prueba `DireccionDeDependenciasTest` (ArchUnit) falla si el dominio o la aplicación dependen de adaptadores, Spring, JDBC u otra infraestructura.
 4. Arrancar la aplicación en `http://localhost:8083/v1`: `./mvnw spring-boot:run` (en Windows PowerShell: `.\mvnw.cmd spring-boot:run`).
 5. Con la aplicación corriendo, ejecutar las pruebas de aceptación desde la raíz del repo:
 
-```bash
-API_URL=http://localhost:8083/v1 CORREO_LOCAL_ARCHIVO=arquitecturas/03-hexagonal/correo-local/bandeja.log node --test compartido/pruebas-aceptacion/aceptacion.test.mjs
+```powershell
+$env:API_URL = 'http://localhost:8083/v1'
+$env:CORREO_LOCAL_ARCHIVO = 'arquitecturas/03-hexagonal/correo-local/bandeja.log'
+node --test compartido/pruebas-aceptacion/aceptacion.test.mjs
+```
+
+### Pruebas de aceptación contra los contenedores
+
+Con el entorno de Docker Compose arriba, ejecutar desde la raíz del repo:
+
+```powershell
+$env:API_URL = 'http://localhost:8083/v1'
+$env:CORREO_DOCKER_CONTENEDOR = 'camello-hexagonal-correo-1'
+node --test compartido/pruebas-aceptacion/aceptacion.test.mjs
 ```
 
 Antes de CAM-62 esta arquitectura usaba la PostgreSQL del monolito en el puerto `5434` con el esquema `hexagonal`. Eso ya no aplica: ahora tiene sus propias bases en los puertos `5438`, `27018` y `6380`.

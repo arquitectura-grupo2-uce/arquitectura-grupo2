@@ -28,7 +28,7 @@ class RecomendacionControladorTest extends PruebaConDatos {
 
     @BeforeEach
     void prepararLosEjemplosDelContrato() {
-        jdbcTemplate.update("UPDATE oferta SET estado = 'CERRADA'");
+        jdbcTemplate.update("UPDATE ofertas.oferta SET estado = 'CERRADA'");
         dani = crearADani();
         agregarClase(dani, "MIERCOLES", "09:00", "11:00", "Programación Web");
         sesion = sesionDe(dani, Rol.ESTUDIANTE);
@@ -119,7 +119,7 @@ class RecomendacionControladorTest extends PruebaConDatos {
 
     @Test
     void unaOfertaCerradaSaleDeLaLista() throws Exception {
-        jdbcTemplate.update("UPDATE oferta SET estado = 'CERRADA' WHERE id = ?", paginas);
+        jdbcTemplate.update("UPDATE ofertas.oferta SET estado = 'CERRADA' WHERE id = ?", paginas);
 
         pedir(get("/recomendaciones")).andExpect(jsonPath("$.total").value(2));
     }

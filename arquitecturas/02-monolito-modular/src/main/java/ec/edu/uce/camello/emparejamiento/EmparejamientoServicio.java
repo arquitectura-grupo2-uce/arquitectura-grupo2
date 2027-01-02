@@ -9,26 +9,26 @@ import org.springframework.stereotype.Service;
 import ec.edu.uce.camello.catalogos.CatalogoServicio;
 import ec.edu.uce.camello.catalogos.Catalogos;
 import ec.edu.uce.camello.cuentas.ClaseDelEstudiante;
-import ec.edu.uce.camello.cuentas.ConsultaDeCuentasServicio;
+import ec.edu.uce.camello.cuentas.CuentasApi;
 import ec.edu.uce.camello.cuentas.PerfilDelEstudiante;
 import ec.edu.uce.camello.errores.CodigoDeError;
 import ec.edu.uce.camello.errores.ErrorDeNegocio;
 import ec.edu.uce.camello.ofertas.Oferta;
-import ec.edu.uce.camello.ofertas.OfertaServicio;
+import ec.edu.uce.camello.ofertas.OfertasApi;
 
 @Service
 class EmparejamientoServicio implements EmparejamientoApi {
 
-    private final OfertaServicio ofertas;
-    private final ConsultaDeCuentasServicio cuentas;
+    private final OfertasApi ofertas;
+    private final CuentasApi cuentas;
     private final CatalogoServicio catalogos;
     private final OcupacionRepositorio ocupaciones;
     private final ExperienciaRepositorio experiencia;
     private final GuardadosRepositorio guardados;
 
     public EmparejamientoServicio(
-            OfertaServicio ofertas,
-            ConsultaDeCuentasServicio cuentas,
+            OfertasApi ofertas,
+            CuentasApi cuentas,
             CatalogoServicio catalogos,
             OcupacionRepositorio ocupaciones,
             ExperienciaRepositorio experiencia,

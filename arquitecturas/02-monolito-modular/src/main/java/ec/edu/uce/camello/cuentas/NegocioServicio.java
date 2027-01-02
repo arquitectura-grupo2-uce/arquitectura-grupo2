@@ -16,7 +16,7 @@ import ec.edu.uce.camello.errores.ErrorDeNegocio;
 
 /** Lee y guarda el perfil del negocio; la dirección y el correo solo salen en /negocios/yo. */
 @Service
-public class NegocioServicio {
+class NegocioServicio {
 
     private final CuentaRepositorio cuentas;
     private final NegocioRepositorio negocios;

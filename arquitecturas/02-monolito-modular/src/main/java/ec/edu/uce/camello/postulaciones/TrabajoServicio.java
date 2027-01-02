@@ -9,7 +9,7 @@ import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import ec.edu.uce.camello.cuentas.ConsultaDeCuentasServicio;
+import ec.edu.uce.camello.cuentas.CuentasApi;
 import ec.edu.uce.camello.cuentas.DatosDelPostulante;
 import ec.edu.uce.camello.cuentas.dominio.Rol;
 import ec.edu.uce.camello.cuentas.seguridad.SesionAutenticada;
@@ -17,24 +17,24 @@ import ec.edu.uce.camello.emparejamiento.EmparejamientoApi;
 import ec.edu.uce.camello.errores.CodigoDeError;
 import ec.edu.uce.camello.errores.ErrorDeNegocio;
 import ec.edu.uce.camello.ofertas.Oferta;
-import ec.edu.uce.camello.ofertas.OfertaServicio;
+import ec.edu.uce.camello.ofertas.OfertasApi;
 
 @Service
 class TrabajoServicio {
 
     private final TrabajoRepositorio trabajos;
     private final CalificacionRepositorio calificaciones;
-    private final OfertaServicio ofertas;
+    private final OfertasApi ofertas;
     private final EmparejamientoApi emparejamiento;
-    private final ConsultaDeCuentasServicio cuentas;
+    private final CuentasApi cuentas;
     private final Clock reloj;
 
     public TrabajoServicio(
             TrabajoRepositorio trabajos,
             CalificacionRepositorio calificaciones,
-            OfertaServicio ofertas,
+            OfertasApi ofertas,
             EmparejamientoApi emparejamiento,
-            ConsultaDeCuentasServicio cuentas,
+            CuentasApi cuentas,
             Clock reloj) {
         this.trabajos = trabajos;
         this.calificaciones = calificaciones;

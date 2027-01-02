@@ -227,7 +227,7 @@ abstract class IntegracionDeCuentasBase {
 
     protected long idDeCuenta(String correo) {
         Long id = jdbc.queryForObject(
-                "SELECT id FROM cuenta WHERE lower(correo) = lower(?)", Long.class, correo);
+                "SELECT id FROM cuentas.cuenta WHERE lower(correo) = lower(?)", Long.class, correo);
         return id == null ? 0L : id;
     }
 
@@ -240,7 +240,7 @@ abstract class IntegracionDeCuentasBase {
 
     protected int contarCuentas(String correo) {
         Integer total = jdbc.queryForObject(
-                "SELECT count(*) FROM cuenta WHERE lower(correo) = lower(?)", Integer.class, correo);
+                "SELECT count(*) FROM cuentas.cuenta WHERE lower(correo) = lower(?)", Integer.class, correo);
         return total == null ? 0 : total;
     }
 

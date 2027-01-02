@@ -4,11 +4,11 @@ services:
   base-datos:
     image: postgres:17-alpine
     environment:
-      POSTGRES_DB: ${BD_NOMBRE}
-      POSTGRES_USER: ${BD_USUARIO}
-      POSTGRES_PASSWORD: ${BD_CLAVE}
+      POSTGRES_DB: ${BD_NOMBRE:-camello}
+      POSTGRES_USER: ${BD_USUARIO:-camello}
+      POSTGRES_PASSWORD: ${BD_CLAVE:-cambia-esta-clave}
     ports:
-      - "127.0.0.1:${BD_PUERTO}:5432"
+      - "127.0.0.1:${BD_PUERTO:-5436}:5432"
     volumes:
       - datos-postgres:/var/lib/postgresql/data
     healthcheck:
@@ -28,12 +28,12 @@ services:
       context: .
       dockerfile: Dockerfile
     environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://base-datos:5432/${BD_NOMBRE}?currentSchema=modular
-      BD_USUARIO: ${BD_USUARIO}
-      BD_CLAVE: ${BD_CLAVE}
-      BD_NOMBRE: ${BD_NOMBRE}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://base-datos:5432/${BD_NOMBRE:-camello}?currentSchema=modular
+      BD_USUARIO: ${BD_USUARIO:-camello}
+      BD_CLAVE: ${BD_CLAVE:-cambia-esta-clave}
+      BD_NOMBRE: ${BD_NOMBRE:-camello}
       BD_PUERTO: 5432
-      CUENTAS_SECRETO: ${CUENTAS_SECRETO}
+      CUENTAS_SECRETO: ${CUENTAS_SECRETO:-cambia-este-secreto-local-de-32-bytes-o-mas}
       CUENTAS_DIRECTORIO_FOTOS: /app/fotos
       CORREO_LOCAL_ARCHIVO: /app/correo-local/bandeja.log
       ORIGENES_WEB: ${ORIGENES_WEB:-http://localhost:5173,http://127.0.0.1:5173}
