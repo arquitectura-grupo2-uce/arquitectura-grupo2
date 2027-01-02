@@ -90,4 +90,35 @@ class DireccionDeDependenciasTest {
                 .because("un adaptador de salida implementa puertos de salida y no conoce a los de entrada")
                 .check(CLASES);
     }
+
+    @Test
+    void soloPersistenciaYConfiguracionConocenJdbcSqlOMotoresDeBase() {
+        noClasses()
+                .that().resideOutsideOfPackages(
+                        "..camello.adaptador.salida.persistencia..",
+                        "..camello.configuracion..")
+                .should().dependOnClassesThat().resideInAnyPackage(
+                        "org.springframework.jdbc..",
+                        "org.springframework.dao..",
+                        "java.sql..",
+                        "javax.sql..",
+                        "org.flywaydb..",
+                        "com.mongodb..",
+                        "org.bson..",
+                        "org.springframework.data..")
+                .because("solo la capa de persistencia y configuracion conocen JDBC, SQL y motores de base")
+                .check(CLASES);
+    }
+
+    @Test
+    void catalogosCuentasYOfertasNoDependenDeAdaptadoresDePersistencia() {
+        noClasses()
+                .that().resideInAnyPackage(
+                        "..camello.catalogos..",
+                        "..camello.cuentas..",
+                        "..camello.ofertas..")
+                .should().dependOnClassesThat().resideInAPackage("..camello.adaptador.salida.persistencia..")
+                .because("los modulos dependen de interfaces de repositorio, nunca del adaptador JDBC")
+                .check(CLASES);
+    }
 }

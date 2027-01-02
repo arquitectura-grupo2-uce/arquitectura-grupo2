@@ -1,6 +1,7 @@
 package ec.edu.uce.camello.adaptador.salida.persistencia;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.reset;
@@ -34,7 +35,7 @@ class BandejaDeSalidaIntegracionTest extends PruebaConDatos {
     @Autowired
     private OfertaServicio ofertaServicio;
 
-    @Autowired
+    @MockitoSpyBean
     private ReservarHorario horario;
 
     @Autowired
@@ -42,7 +43,7 @@ class BandejaDeSalidaIntegracionTest extends PruebaConDatos {
 
     @AfterEach
     void restaurarEspia() {
-        reset(gestionDeOfertas);
+        reset(gestionDeOfertas, horario);
     }
 
     @Test
@@ -65,7 +66,7 @@ class BandejaDeSalidaIntegracionTest extends PruebaConDatos {
         long postulacionDani = jdbcPostulaciones.queryForObject(
                 "SELECT id FROM postulacion WHERE estudiante_id = ?", Long.class, dani);
 
-        doThrow(new RuntimeException("Mongo Ofertas caído"))
+        doThrow(new RuntimeException("Ofertas caído"))
                 .when(gestionDeOfertas).cerrarOferta(oferta);
 
         mockMvc.perform(put("/postulaciones/{id}/estado", postulacionDani)
@@ -79,7 +80,7 @@ class BandejaDeSalidaIntegracionTest extends PruebaConDatos {
         Map<String, Object> evento = jdbcPostulaciones.queryForMap(
                 "SELECT intentos, ultimo_error, publicado_en FROM evento_saliente");
         assertThat(((Number) evento.get("intentos")).intValue()).isEqualTo(1);
-        assertThat((String) evento.get("ultimo_error")).contains("Mongo Ofertas caído");
+        assertThat((String) evento.get("ultimo_error")).contains("Ofertas caído");
         assertThat(evento.get("publicado_en")).isNull();
 
         // Aunque Ofertas aún no se entere, postular debe responder OFERTA_CERRADA.
@@ -296,5 +297,110 @@ class BandejaDeSalidaIntegracionTest extends PruebaConDatos {
         ofertaServicio.cerrarOferta(ofertaId);
         ofertaServicio.cerrarOferta(ofertaId);
         assertThat(estadoDeOfertaEnBase(ofertaId)).isEqualTo("CERRADA");
+    }
+
+    @Test
+    void deshacerSinEntregarElAvisoPermitePostularYAceptarAOtraPersona() throws Exception {
+        long dani = crearADani();
+        long ana = crearCuenta(Rol.ESTUDIANTE, "Ana Vaca");
+        completarPerfil(ana, List.of("Páginas web"));
+        long carlos = crearCuenta(Rol.ESTUDIANTE, "Carlos Ruiz");
+        completarPerfil(carlos, List.of("Páginas web"));
+        long negocio = crearNegocio("Cafetería Central", "La Gasca");
+        long oferta = crearOferta(negocio, "Página web", "PAGINAS_WEB",
+                "MARTES", "14:00", "18:00", "Páginas web");
+
+        String sesionDani = sesionDe(dani, Rol.ESTUDIANTE);
+        String sesionAna = sesionDe(ana, Rol.ESTUDIANTE);
+        String sesionCarlos = sesionDe(carlos, Rol.ESTUDIANTE);
+        String sesionNegocio = sesionDe(negocio, Rol.EMPLEADOR);
+
+        mockMvc.perform(post("/postulaciones").header("Authorization", sesionDani)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"ofertaId\": " + oferta + "}"))
+                .andExpect(status().isCreated());
+        mockMvc.perform(post("/postulaciones").header("Authorization", sesionAna)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"ofertaId\": " + oferta + "}"))
+                .andExpect(status().isCreated());
+
+        long postulacionDani = jdbcPostulaciones.queryForObject(
+                "SELECT id FROM postulacion WHERE estudiante_id = ?", Long.class, dani);
+        long postulacionAna = jdbcPostulaciones.queryForObject(
+                "SELECT id FROM postulacion WHERE estudiante_id = ?", Long.class, ana);
+
+        mockMvc.perform(put("/postulaciones/{id}/estado", postulacionDani)
+                        .header("Authorization", sesionNegocio)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"estado\": \"ACEPTADA\"}"))
+                .andExpect(status().isOk());
+        assertThat(estadoDeOfertaEnBase(oferta)).isEqualTo("CERRADA");
+
+        // Se cae la entrega de ELECCION_DESHECHA: Ofertas y Emparejamiento todavía ven la oferta cerrada.
+        doThrow(new RuntimeException("Emparejamiento caído"))
+                .when(horario).liberarHorario(anyLong());
+
+        mockMvc.perform(put("/postulaciones/{id}/estado", postulacionDani)
+                        .header("Authorization", sesionNegocio)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"estado\": \"ENVIADA\"}"))
+                .andExpect(status().isOk());
+        assertThat(estadoDeOfertaEnBase(oferta)).isEqualTo("CERRADA");
+
+        // Carlos puede postular y el negocio puede aceptar a Ana sin esperar el aviso pendiente.
+        mockMvc.perform(post("/postulaciones").header("Authorization", sesionCarlos)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"ofertaId\": " + oferta + "}"))
+                .andExpect(status().isCreated());
+        mockMvc.perform(put("/postulaciones/{id}/estado", postulacionAna)
+                        .header("Authorization", sesionNegocio)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"estado\": \"ACEPTADA\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("ACEPTADA"));
+    }
+
+    @Test
+    void deshacerSinEntregarElAvisoPermiteVolverAAceptarAlMismoEstudiante() throws Exception {
+        long dani = crearADani();
+        long negocio = crearNegocio("Cafetería Central", "La Gasca");
+        long oferta = crearOferta(negocio, "Página web", "PAGINAS_WEB",
+                "MARTES", "14:00", "18:00", "Páginas web");
+
+        String sesionDani = sesionDe(dani, Rol.ESTUDIANTE);
+        String sesionNegocio = sesionDe(negocio, Rol.EMPLEADOR);
+
+        mockMvc.perform(post("/postulaciones").header("Authorization", sesionDani)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"ofertaId\": " + oferta + "}"))
+                .andExpect(status().isCreated());
+        long postulacionDani = jdbcPostulaciones.queryForObject(
+                "SELECT id FROM postulacion WHERE estudiante_id = ?", Long.class, dani);
+
+        mockMvc.perform(put("/postulaciones/{id}/estado", postulacionDani)
+                        .header("Authorization", sesionNegocio)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"estado\": \"ACEPTADA\"}"))
+                .andExpect(status().isOk());
+
+        // Se cae la entrega de ELECCION_DESHECHA: en Emparejamiento todavía queda su bloque ocupado
+        // y en Ofertas sigue cerrada, pero en Postulaciones el estudiante ya quedó libre.
+        doThrow(new RuntimeException("Emparejamiento caído"))
+                .when(horario).liberarHorario(anyLong());
+
+        mockMvc.perform(put("/postulaciones/{id}/estado", postulacionDani)
+                        .header("Authorization", sesionNegocio)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"estado\": \"ENVIADA\"}"))
+                .andExpect(status().isOk());
+        assertThat(contarBloquesOcupados(dani)).isEqualTo(1);
+        assertThat(estadoDeOfertaEnBase(oferta)).isEqualTo("CERRADA");
+
+        mockMvc.perform(put("/postulaciones/{id}/estado", postulacionDani)
+                        .header("Authorization", sesionNegocio)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"estado\": \"ACEPTADA\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("ACEPTADA"));
     }
 }
