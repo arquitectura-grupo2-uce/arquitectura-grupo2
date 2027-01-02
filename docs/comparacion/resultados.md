@@ -11,7 +11,7 @@ Comparamos las cuatro arquitecturas del sprint 2. Qué se mide y con qué herram
 | Pruebas de aceptación que pasan | 14 de 14 | 14 de 14 | 14 de 14 | Pendiente (CAM-55 y CAM-56) | [1] |
 | Backends que hay que desplegar | 1 | 1 | 1 | 5 | [2] |
 | Bases de datos | 1 | 1, con un esquema por módulo | 1 | 4 | [2] |
-| Contenedores para levantar todo | 4 | 4 | Pendiente (CAM-53) | 12 | [2] |
+| Contenedores para levantar todo | 4 | 4 | 4 | 12 | [2] |
 | Latencia p50 y p95 | Pendiente | Pendiente | Pendiente | Pendiente | CAM-58 |
 | Peticiones por segundo | Pendiente | Pendiente | Pendiente | Pendiente | CAM-58 |
 | Tiempo de build | Pendiente | Pendiente | Pendiente | Pendiente | CAM-59 |
@@ -22,7 +22,7 @@ Comparamos las cuatro arquitecturas del sprint 2. Qué se mide y con qué herram
 
 **Fuentes**
 
-1. Las [pruebas de aceptación](../../compartido/pruebas-aceptacion/README.md), corridas el 1 de enero de 2027. Son 14 bloques que recorren las 29 operaciones. La monolítica corre en el CI de `dev`. El monolito modular y la hexagonal se corrieron en local, con las ramas de la CAM-47 y la CAM-52.
+1. Las [pruebas de aceptación](../../compartido/pruebas-aceptacion/README.md), corridas el 1 de enero de 2027. Son 14 bloques que recorren las 29 operaciones. La monolítica, el monolito modular y la hexagonal las corren en el CI de cada pull request.
 2. Los `compose.yaml` de cada arquitectura y el [diagrama de microservicios](../../arquitecturas/04-microservicios/diagrama-bajo-nivel.md). En microservicios se cuentan los cuatro servicios, sus cuatro bases, el gateway, RabbitMQ, el correo de prueba y la web.
 
 ## Qué encontramos al construirlas
@@ -30,7 +30,7 @@ Comparamos las cuatro arquitecturas del sprint 2. Qué se mide y con qué herram
 | Arquitectura | Nos ayudó | Nos costó |
 | --- | --- | --- |
 | Monolítica | Aceptar una postulación cambia la oferta, el trabajo y el horario en una sola transacción: se guarda todo o nada. | Cualquier clase puede usar a cualquier otra, y una consulta puede leer tablas de otro módulo. Nada avisa. |
-| Monolito modular | Se despliega igual que el monolito. Las clases privadas de un módulo no se pueden usar desde otro: el código no compila. | Hubo que mover tablas entre esquemas y cambiar las consultas que unían tablas de dos módulos por llamadas a su interfaz. La prueba automática que vigila todas las fronteras todavía falta (CAM-49). |
+| Monolito modular | Se despliega igual que el monolito. Las clases privadas de un módulo no se pueden usar desde otro: el código no compila. | Hubo que mover tablas entre esquemas y cambiar las consultas que unían tablas de dos módulos por llamadas a su interfaz. Una prueba de ArchUnit vigila que nadie se salte esas fronteras. |
 | Hexagonal | Los casos de uso se prueban sin Docker, con adaptadores en memoria y sin cambiar las reglas. | Más archivos: cada puerto necesita su interfaz y su adaptador. Los de memoria también hay que mantenerlos. |
 | Microservicios | Si Ofertas está apagado, los demás siguen y la web recibe un aviso claro. | Ya no hay una sola transacción: se necesitan mensajes, reintentos y cuidar que un mensaje repetido no se aplique dos veces. |
 
