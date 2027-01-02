@@ -19,7 +19,7 @@ Un solo despliegue, pero dividido por dentro en módulos que siguen los contexto
 - **CAM-46:** base en el puerto `8082` con esquema por defecto `modular` y módulos `emparejamiento` y `postulaciones` aislados mediante `V8__esquemas_emparejamiento_y_postulaciones.sql` (sin modificar `V1`–`V7`). Se exponen `EmparejamientoApi` (consumida por `postulaciones`) y `PostulacionesApi`.
 - **CAM-47:** módulos `cuentas` y `ofertas` aislados mediante `V9__esquemas_cuentas_y_ofertas.sql`. Se exponen `CuentasApi` y `OfertasApi`, y sus repositorios y servicios dejan de ser públicos (menos `SesionServicio`, que lo usa el paquete `seguridad` del mismo módulo).
 - **CAM-48:** la web, el backend y la base se levantan juntos con Docker Compose; la web apunta al `8082` y los datos de ejemplo se cargan en los esquemas de cada módulo.
-- **Pendiente (CAM-49):** activar la prueba automática de fronteras entre módulos en el CI.
+- **CAM-49:** fronteras entre módulos verificadas con ArchUnit (`FronterasDeModulosTest`) y job `pruebas-aceptacion-modular` en el CI contra el puerto `8082`.
 
 ## Qué puede usar un módulo de otro
 
@@ -27,7 +27,7 @@ Un solo despliegue, pero dividido por dentro en módulos que siguen los contexto
 | --- | --- | --- |
 | Cuentas | `CuentasApi` | Los datos que devuelve, `ArchivoDeFoto`, `Rol`, y de `seguridad`: `Publico`, `RequiereRol` y `SesionAutenticada`. |
 | Ofertas | `OfertasApi` | `Oferta` y `Turno`. |
-| Emparejamiento | `EmparejamientoApi` | `Recomendacion` y `Afinidad`. |
+| Emparejamiento | `EmparejamientoApi` | `Recomendacion`, `Afinidad` y `Choque`. |
 | Postulaciones | `PostulacionesApi` | Los datos que devuelve. |
 
 Cuentas necesita las notas, pero no puede depender de Postulaciones porque se formaría un ciclo. Por eso declara `HistorialDelNegocio` y `NotasDeEstudiantes`, y Postulaciones los implementa.
