@@ -13,6 +13,7 @@ import ec.edu.uce.camello.cuentas.dominio.ReglasDePerfilNegocio;
 import ec.edu.uce.camello.cuentas.dominio.Rol;
 import ec.edu.uce.camello.errores.CodigoDeError;
 import ec.edu.uce.camello.errores.ErrorDeNegocio;
+import ec.edu.uce.camello.eventos.EventosDeCuentas;
 
 /** Lee y guarda el perfil del negocio; la dirección y el correo solo salen en /negocios/yo. */
 @Service
@@ -22,16 +23,19 @@ public class NegocioServicio {
     private final NegocioRepositorio negocios;
     private final CatalogoServicio catalogos;
     private final HistorialDelNegocio historial;
+    private final EventosDeCuentas eventos;
 
     public NegocioServicio(
             CuentaRepositorio cuentas,
             NegocioRepositorio negocios,
             CatalogoServicio catalogos,
-            HistorialDelNegocio historial) {
+            HistorialDelNegocio historial,
+            EventosDeCuentas eventos) {
         this.cuentas = cuentas;
         this.negocios = negocios;
         this.catalogos = catalogos;
         this.historial = historial;
+        this.eventos = eventos;
     }
 
     public MiNegocio verMiNegocio(long cuentaId) {
@@ -60,6 +64,7 @@ public class NegocioServicio {
                 validado.pideRevisionDe().contains("DIRECCION"));
 
         negocios.guardarPerfil(cuentaId, validado, identidad, direccion);
+        eventos.encolarPerfilActualizado(cuentaId, Rol.EMPLEADOR);
         NegocioRepositorio.PerfilGuardado guardado = negocios.buscarPerfil(cuentaId)
                 .orElseThrow(NegocioServicio::noExiste);
         return armarMiNegocio(cuenta, guardado);

@@ -10,3 +10,9 @@ camello:
   servicios:
     postulaciones:
       url: ${POSTULACIONES_URL:http://127.0.0.1:1}
+  eventos:
+    habilitado: false
+  outbox:
+    # El publicador se llama a mano en las pruebas para no depender del reloj.
+    intervalo-ms: 3600000
+    retraso-inicial-ms: 3600000

@@ -39,3 +39,15 @@ camello:
       url: ${POSTULACIONES_URL:http://localhost:8088}
     tiempo-conexion-ms: ${SERVICIOS_TIEMPO_CONEXION_MS:1500}
     tiempo-lectura-ms: ${SERVICIOS_TIEMPO_LECTURA_MS:3000}
+  eventos:
+    habilitado: ${EVENTOS_HABILITADOS:true}
+    exchange: camello.eventos
+    host: ${RABBIT_HOST:localhost}
+    puerto: ${RABBIT_PUERTO:5672}
+    usuario: ${RABBIT_USUARIO:camello}
+    clave: ${RABBIT_CLAVE:camello}
+    confirmacion-ms: ${RABBIT_CONFIRMACION_MS:5000}
+  outbox:
+    intervalo-ms: ${OUTBOX_INTERVALO_MS:1500}
+    retraso-inicial-ms: ${OUTBOX_RETRASO_INICIAL_MS:2000}
+    tamano-lote: ${OUTBOX_TAMANO_LOTE:50}
